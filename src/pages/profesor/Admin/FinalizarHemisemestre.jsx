@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { Aviso, Badge, Button, Spinner } from '../../../components/ui/index.jsx'
+import { Aviso, Button, Spinner } from '../../../components/ui/index.jsx'
+import CheckIcon from '@mui/icons-material/Check'
 import {
   finalizarHemisemestre,
   obtenerEstadoAsignacion,
@@ -146,19 +147,34 @@ export default function FinalizarHemisemestre() {
       </div>
     )
 
+  const etapas = [
+    {
+      nombre: 'Elección de grupo',
+      abierta: estadoAsignacion !== 'finalizada',
+      siAbierta: 'Abierta. Se cerrará y los grupos quedarán fijos.',
+      siCerrada: 'Cerrada.'
+    },
+    {
+      nombre: 'Coevaluación',
+      abierta: totalCoevaluacionesHabilitadas > 0,
+      siAbierta: `Abierta en ${totalCoevaluacionesHabilitadas} ${
+        totalCoevaluacionesHabilitadas === 1 ? 'grupo' : 'grupos'
+      }. Se cerrará en todos.`,
+      siCerrada: 'Cerrada en todos los grupos.'
+    },
+    {
+      nombre: 'Autoevaluación',
+      abierta: autoevaluacionHabilitada,
+      siAbierta: 'Abierta. Se cerrará para los estudiantes.',
+      siCerrada: 'Cerrada.'
+    }
+  ]
+
   return (
-    <div>
+    <div className="max-w-2xl">
       <div className="mb-6">
-        <p className="mb-1 text-xs text-ink-soft">{contexto.etiqueta}</p>
-        <h2>Finalizar hemisemestre</h2>
-        <p className="mt-1 text-sm text-ink-soft">
-          La operación afectará solo a este hemisemestre. Solo se cerrarán las
-          etapas que todavía están abiertas; si una validación falla, no se
-          aplicará ningún cambio.
-        </p>
-        <div className="mt-2">
-          <Badge variant="info">{hemisemestreActivo.nombre}</Badge>
-        </div>
+        <h2>Finalizar {hemisemestreActivo.nombre}</h2>
+        <p className="mt-1 text-sm text-ink-soft">{contexto.etiqueta}</p>
       </div>
 
       {error && (
@@ -167,41 +183,68 @@ export default function FinalizarHemisemestre() {
         </Aviso>
       )}
 
-      <div className="mb-6 rounded-DEFAULT border border-black/10 bg-white p-4 shadow-card dark:border-white/10 dark:bg-slate-800">
-        <ul className="mb-5 space-y-3 text-sm">
-          <li className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">Asignación de grupos:</span>
-            <Badge
-              variant={estadoAsignacion === 'finalizada' ? 'ok' : 'pending'}
+      <section className="rounded-DEFAULT border border-black/[0.11] bg-white shadow-card dark:border-white/10">
+        <ul className="divide-y divide-black/[0.07] dark:divide-white/10">
+          {etapas.map(etapa => (
+            <li
+              key={etapa.nombre}
+              className="flex items-start gap-3.5 px-5 py-4 sm:px-6"
             >
-              {estadoAsignacion === 'finalizada' ? 'Cerrada' : 'Abierta'}
-            </Badge>
-          </li>
-          <li className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">Coevaluaciones:</span>
-            <Badge
-              variant={totalCoevaluacionesHabilitadas === 0 ? 'ok' : 'pending'}
-            >
-              {totalCoevaluacionesHabilitadas === 0
-                ? 'Todas deshabilitadas'
-                : `${totalCoevaluacionesHabilitadas} grupo(s) habilitado(s)`}
-            </Badge>
-          </li>
-          <li className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">Autoevaluación:</span>
-            <Badge variant={autoevaluacionHabilitada ? 'pending' : 'ok'}>
-              {autoevaluacionHabilitada ? 'Habilitada' : 'Deshabilitada'}
-            </Badge>
-          </li>
+              <span
+                aria-hidden="true"
+                className={`mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 ${
+                  etapa.abierta
+                    ? 'border-amber-500 bg-transparent'
+                    : 'border-sice-green bg-sice-green text-white'
+                }`}
+              >
+                {!etapa.abierta && (
+                  <CheckIcon style={{ width: '0.9rem', height: '0.9rem' }} />
+                )}
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-ink">
+                  {etapa.nombre}
+                </p>
+                <p
+                  className={`text-sm ${
+                    etapa.abierta
+                      ? 'text-sice-amber dark:text-amber-300'
+                      : 'text-ink-soft'
+                  }`}
+                >
+                  {etapa.abierta ? etapa.siAbierta : etapa.siCerrada}
+                </p>
+              </div>
+            </li>
+          ))}
         </ul>
-        {hayPendientes ? (
-          <Button onClick={confirmarFinalizacion} disabled={finalizando}>
-            {finalizando ? 'Finalizando…' : 'Finalizar hemisemestre'}
-          </Button>
-        ) : (
-          <Badge variant="ok">Todas las etapas están cerradas</Badge>
-        )}
-      </div>
+
+        <div className="flex flex-col gap-3 border-t border-black/[0.07] bg-surface/70 px-5 py-4 dark:border-white/10 dark:bg-white/[0.03] sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          {hayPendientes ? (
+            <>
+              <p className="text-xs leading-relaxed text-ink-soft sm:max-w-sm">
+                Solo afecta a {hemisemestreActivo.nombre}. Si una etapa no se
+                puede cerrar, no se aplica ningún cambio.
+              </p>
+              <Button onClick={confirmarFinalizacion} disabled={finalizando}>
+                {finalizando ? (
+                  <>
+                    <Spinner className="w-4 h-4" /> Finalizando…
+                  </>
+                ) : (
+                  'Finalizar hemisemestre'
+                )}
+              </Button>
+            </>
+          ) : (
+            <p className="text-sm font-semibold text-sice-green dark:text-emerald-400">
+              {hemisemestreActivo.nombre} está finalizado. No queda nada por
+              cerrar.
+            </p>
+          )}
+        </div>
+      </section>
     </div>
   )
 }

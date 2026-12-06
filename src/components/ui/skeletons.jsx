@@ -275,82 +275,80 @@ function BarraAccionSkeleton({ className = '', anchoBoton, children }) {
 // ============================================================
 
 export function GruposSkeleton({ asignacionAutonoma = true }) {
+  const controles = asignacionAutonoma ? 3 : 2
   return (
     <div role="status" aria-label="Cargando grupos y temas">
-      <CabeceraSkeleton anchoTitulo="14rem" lineas={[5, 3, 2]}>
-        {asignacionAutonoma ? (
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Etiqueta className="w-[129px]" />
-            <Boton size="sm" className="w-36" />
+      <div className="mb-6">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="14rem" />
+        <Linea className="text-sm mt-1" ancho="12rem" />
+        <Linea className="text-xs mt-2" ancho="11rem" />
+      </div>
+
+      {/* PanelSesion */}
+      <div className={`${TARJETA} mb-6`}>
+        <div className="px-5 pb-4 pt-4 sm:px-6">
+          <div className="flex items-baseline justify-between gap-4">
+            <Linea className="text-xl" ancho="15rem" />
+            <Linea className="text-xs" ancho="3.5rem" />
           </div>
-        ) : (
-          <Parrafo className="mt-4 text-xs" lineas={[2, 1, 1]} />
-        )}
-      </CabeceraSkeleton>
-
-      <StatsSkeleton
-        etiquetas={[
-          [1, 1, 1],
-          [1, 1, 1],
-          [1, 1, 1],
-          [1, 2, 1]
-        ]}
-      />
-
-      {/* ControlCoevaluacion */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6 p-3.5 bg-surface rounded-DEFAULT border border-black/10 dark:border-white/10 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <Bloque className="w-[167px] h-3" radio="4px" />
-          <Etiqueta className="w-[121px]" />
+          <Bloque className="mt-2.5 h-2 w-full" radio="9999px" />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Boton size="sm" className="w-[114px]" />
-          <Boton size="sm" icono className="w-[157px]" />
-        </div>
-      </div>
-
-      {/* ControlAutoevaluacion */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6 p-3.5 bg-surface rounded-DEFAULT border border-black/10 dark:border-white/10">
-        <Linea className="text-xs" ancho="174px" />
-        <Boton size="sm" className="w-40" />
-      </div>
-
-      {/* GrupoCard */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        {rango(4).map(g => (
-          <div key={g} className={`${TARJETA} p-5`}>
-            <div className="flex items-start justify-between gap-2 mb-2">
-              <Linea className="text-[11px]" ancho="40px" />
-              <Bloque className="w-[181px] h-[26px]" radio="9999px" />
+        <div className="grid border-t border-black/[0.07] dark:border-white/10 sm:grid-flow-col sm:auto-cols-fr">
+          {rango(controles).map(i => (
+            <div
+              key={i}
+              className="flex items-center justify-between gap-4 px-5 py-3 sm:px-6"
+            >
+              <div>
+                <Linea className="text-sm" ancho="6.5rem" />
+                <Linea className="text-xs" ancho="9rem" />
+              </div>
+              <Bloque className="h-6 w-11" radio="9999px" />
             </div>
-            <Parrafo
-              className="text-base leading-snug mb-4"
-              lineas={[1, 2, 1]}
-              ancho="75%"
-            />
-            <div className="flex flex-col gap-2">
-              {rango(4).map(m => (
-                <div
-                  key={m}
-                  className="flex flex-col gap-2 bg-surface rounded-sm px-3 py-2 sm:flex-row sm:flex-wrap sm:items-center"
-                >
-                  <div className="min-w-0 w-full sm:flex-1 sm:min-w-[180px]">
-                    <Linea className="text-sm leading-snug" ancho="10rem" />
-                    <Linea className="text-xs mt-0.5" ancho="4.5rem" />
-                  </div>
-                  <Etiqueta className="w-[78px]" />
-                  <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
-                    <Boton
-                      size="sm"
-                      icono
-                      borde={false}
-                      className="w-[136px]"
-                    />
-                    <Boton size="sm" borde={false} className="w-[92px]" />
-                    <Boton size="sm" className="w-[74px]" />
-                  </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Búsqueda y filtro */}
+      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Bloque className="h-[38px] w-full sm:max-w-xs" />
+        <Bloque className="h-[34px] w-[17rem]" />
+      </div>
+
+      {/* Lista de grupos */}
+      <div className={TARJETA}>
+        {rango(3).map(g => (
+          <div
+            key={g}
+            className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-3 border-b border-black/[0.07] px-4 py-5 last:border-0 dark:border-white/10 sm:grid-cols-[4rem_minmax(0,1fr)] sm:gap-x-5 sm:px-6"
+          >
+            <Bloque className="h-9 w-9 sm:h-12 sm:w-11" />
+            <div className="min-w-0">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex-1">
+                  <Linea className="text-[1.0625rem] leading-snug" ancho="70%" />
+                  <Bloque className="mt-2 h-1.5 w-[6.5rem]" radio="9999px" />
                 </div>
-              ))}
+                <Bloque className="h-6 w-[8.5rem]" radio="9999px" />
+              </div>
+              <div className="mt-4 flex flex-col">
+                {rango(4).map(m => (
+                  <div
+                    key={m}
+                    className="flex items-center justify-between gap-3 py-2.5"
+                  >
+                    <div>
+                      <Linea className="text-sm" ancho="11rem" />
+                      <Linea className="text-xs mt-0.5" ancho="5rem" />
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Linea className="hidden text-sm sm:block" ancho="3rem" />
+                      <Boton size="sm" className="w-[74px]" />
+                      <Bloque className="h-8 w-8" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         ))}
@@ -556,20 +554,22 @@ export function ReportesSkeleton() {
 export function AdminInicioSkeleton() {
   return (
     <div role="status" aria-label="Cargando administración">
-      <CabeceraSkeleton
-        anchoEyebrow="6rem"
-        anchoTitulo="13rem"
-        anchoDescripcion="16rem"
-        lineas={[1, 1, 1]}
-      />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {rango(2).map(i => (
+      <div className="mb-8">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="13rem" />
+        <Linea className="text-sm mt-1" ancho="20rem" />
+      </div>
+      <div className="flex max-w-3xl flex-col gap-3">
+        {rango(3).map(i => (
           <div
             key={i}
-            className="rounded-DEFAULT border border-black/10 bg-white p-5 shadow-card dark:border-white/10 dark:bg-slate-800"
+            className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-4 p-1"
           >
-            <Linea className="text-lg" ancho="12rem" />
-            <Parrafo className="mt-2 text-sm" lineas={[2, 3, 1]} />
+            <Bloque className="mt-2 h-9 w-9" radio="9999px" />
+            <div className="py-2">
+              <Linea className="text-lg" ancho="12rem" />
+              <Parrafo className="mt-0.5 text-sm" lineas={[2, 1, 1]} ancho="85%" />
+              <Linea className="mt-2 text-xs" ancho="14rem" />
+            </div>
           </div>
         ))}
       </div>

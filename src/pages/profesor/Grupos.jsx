@@ -18,18 +18,28 @@ import {
   evaluacionDeRol,
   puntajeMaximo
 } from '../../lib/rubricas.js'
-import {
-  Eyebrow,
-  StatCard,
-  Badge,
-  Button,
-  Aviso,
-  LoadingSkeleton
-} from '../../components/ui/index.jsx'
+import { Aviso, LoadingSkeleton } from '../../components/ui/index.jsx'
+import SearchIcon from '@mui/icons-material/Search'
+import CloseIcon from '@mui/icons-material/Close'
 import { useRealtimeRefresh } from '../../lib/realtime.js'
-import GrupoCard from '../../components/profesor/GrupoCard.jsx'
+import GrupoCard, {
+  estadoCalificacion
+} from '../../components/profesor/GrupoCard.jsx'
 import ControlCoevaluacion from '../../components/profesor/ControlCoevaluacion.jsx'
-import ControlAutoevaluacion from '../../components/profesor/ControlAutoevaluacion.jsx'
+import PanelSesion from '../../components/profesor/PanelSesion.jsx'
+
+// Búsqueda sin distinguir mayúsculas ni tildes.
+const normalizar = texto =>
+  String(texto ?? '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+
+const FILTROS = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'pendientes', label: 'Por calificar' },
+  { id: 'calificados', label: 'Calificados' }
+]
 import { notificar } from '../../lib/notifications.js'
 
 export default function Grupos() {
@@ -54,6 +64,8 @@ export default function Grupos() {
     useState(false)
   const [guardandoAutoevaluacion, setGuardandoAutoevaluacion] = useState(false)
   const [bloqueosEnCurso, setBloqueosEnCurso] = useState(new Set())
+  const [busqueda, setBusqueda] = useState('')
+  const [filtro, setFiltro] = useState('todos')
   const usaAsignacionAutonoma = [
     'Sistemas Digitales',
     'Plataformas de Hardware'
@@ -410,7 +422,12 @@ export default function Grupos() {
   }
 
   async function handleGuardarCoeval() {
-    if (!hayCambiosCoeval) return
+    const hayCambios = grupos.some(
+      g =>
+        Boolean(estadosGuardados.get(g.id)) !==
+        Boolean(g.coevaluacionHabilitada)
+    )
+    if (!hayCambios) return
     setGuardandoCoeval(true)
     setError('')
     setMensajeExito('')
@@ -476,80 +493,100 @@ export default function Grupos() {
       </Aviso>
     )
 
-  const totalEstudiantes = grupos.flatMap(g => g.miembros).length
   const usaCoevaluacion = configuracionHemisemestre?.usaCoevaluacion ?? true
-  const pendientes = [...mapaNotas.values()].filter(
-    nota => nota.pesoDocente > 0 && !nota.calificacionActual
+  const estadosMiembros = grupos.flatMap(g =>
+    g.miembros.map(m => estadoCalificacion(mapaNotas.get(m.usuarioId)))
+  )
+  const totalEvaluables = estadosMiembros.filter(e => e !== 'no-aplica').length
+  const totalCalificados = estadosMiembros.filter(
+    e => e === 'calificado'
   ).length
+  const totalPendientes = totalEvaluables - totalCalificados
   const totalHabilitados = grupos.filter(g => g.coevaluacionHabilitada).length
-  const hayCambiosCoeval = grupos.some(
+  const gruposModificados = grupos.filter(
     g =>
       Boolean(estadosGuardados.get(g.id)) !== Boolean(g.coevaluacionHabilitada)
-  )
+  ).length
+
+  // Filtro y búsqueda: un grupo se muestra si su número o tema coincide
+  // (con todos sus integrantes) o si alguno de sus integrantes coincide.
+  const consulta = normalizar(busqueda.trim())
+  const pasaFiltro = m => {
+    const estado = estadoCalificacion(mapaNotas.get(m.usuarioId))
+    if (filtro === 'pendientes')
+      return estado === 'pendiente' || estado === 'previa'
+    if (filtro === 'calificados') return estado === 'calificado'
+    return true
+  }
+  const gruposVisibles = grupos
+    .map(g => {
+      const coincideGrupo =
+        !consulta ||
+        String(g.numero) === consulta ||
+        normalizar(g.tema).includes(consulta)
+      const miembros = g.miembros.filter(
+        m =>
+          pasaFiltro(m) &&
+          (coincideGrupo || normalizar(m.nombre).includes(consulta))
+      )
+      return { grupo: g, miembros }
+    })
+    .filter(({ miembros }) => miembros.length > 0)
+  const hayFiltro = Boolean(consulta) || filtro !== 'todos'
+  const conteoFiltro = {
+    todos: null,
+    pendientes: totalPendientes,
+    calificados: totalCalificados
+  }
+
+  function limpiarFiltros() {
+    setBusqueda('')
+    setFiltro('todos')
+  }
 
   return (
-    <div className={hayCambiosCoeval ? 'pb-20 md:pb-0' : ''}>
+    <div className={gruposModificados > 0 ? 'pb-20 md:pb-0' : ''}>
       {/* Encabezado */}
-      <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
-        <div className="flex-1 min-w-[280px]">
-          <Eyebrow>
-            {hemisemestreActivo?.nombre} · {contexto.etiqueta}
-          </Eyebrow>
-          <h1>Grupos y temas</h1>
-          <p className="text-sm text-ink-soft mt-1">
-            Selecciona un integrante para registrar o editar su calificación.
-            {usaCoevaluacion &&
-              ' Habilita la coevaluación conforme los grupos vayan exponiendo. Si un estudiante no presentó con su grupo, bloquea su coevaluación de forma individual.'}
-          </p>
-          {configuracionHemisemestre && (
-            <p className="mt-2 text-xs text-ink-soft">
-              {configuracionHemisemestre.aplicadaEn
-                ? 'Rúbricas y ponderaciones fijas para este hemisemestre.'
-                : 'Las rúbricas y ponderaciones quedarán fijas con la primera evaluación. Puedes revisarlas en Administración → Gestionar rúbricas.'}
-              {!usaCoevaluacion && ' Este hemisemestre no usa coevaluación.'}
-            </p>
-          )}
-          {usaAsignacionAutonoma ? (
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Badge
-                variant={estadoAsignacion === 'finalizada' ? 'ok' : 'pending'}
-              >
-                Asignación{' '}
-                {estadoAsignacion === 'finalizada' ? 'finalizada' : 'abierta'}
-              </Badge>
-              <Button
-                size="sm"
-                variant={
-                  estadoAsignacion === 'finalizada' ? 'outline' : 'primary'
-                }
-                onClick={cambiarEstadoAsignacion}
-                disabled={guardandoEstado}
-              >
-                {guardandoEstado
-                  ? 'Guardando…'
-                  : estadoAsignacion === 'finalizada'
-                    ? 'Reabrir asignación'
-                    : 'Finalizar asignación'}
-              </Button>
-            </div>
-          ) : (
-            <p className="mt-4 text-xs text-ink-soft">
-              La asignación autónoma todavía no está disponible para esta
-              materia.
-            </p>
-          )}
-        </div>
-
-        {/* <Button
-          size="sm"
-          variant="outline"
-          onClick={cargar}
-          disabled={cargando || guardandoCoeval}
-          title="Actualizar grupos y calificaciones"
-        >
-          <RefreshIcon className="w-4 h-4" /> Actualizar
-        </Button> */}
-      </div>
+      <header className="mb-6">
+        <h1>Grupos y temas</h1>
+        <p className="mt-1 text-sm text-ink-soft">
+          {contexto.etiqueta}, {hemisemestreActivo?.nombre}
+        </p>
+        <details className="group mt-2 max-w-2xl text-sm">
+          <summary className="inline-flex cursor-pointer list-none items-center rounded-sm text-xs font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300 [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">¿Cómo funciona esta página?</span>
+            <span className="hidden group-open:inline">Ocultar ayuda</span>
+          </summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-mid">
+            <li>Pulsa Calificar junto a un integrante para registrar su nota.</li>
+            {usaCoevaluacion && (
+              <>
+                <li>
+                  Abre la coevaluación de cada grupo cuando termine de
+                  exponer y guarda los cambios.
+                </li>
+                <li>
+                  Si alguien no expuso con su grupo, bloquea su coevaluación
+                  desde el menú ⋯ de su fila.
+                </li>
+              </>
+            )}
+            {configuracionHemisemestre && (
+              <li>
+                {configuracionHemisemestre.aplicadaEn
+                  ? 'Las rúbricas y ponderaciones de este hemisemestre ya están fijas.'
+                  : 'Las rúbricas y ponderaciones quedan fijas con la primera calificación. Puedes revisarlas en Administración, Gestionar rúbricas.'}
+              </li>
+            )}
+            {!usaAsignacionAutonoma && (
+              <li>
+                En esta materia los estudiantes no eligen grupo; los arma el
+                docente desde Administración.
+              </li>
+            )}
+          </ul>
+        </details>
+      </header>
 
       {error && (
         <Aviso variant="red" dismissible>
@@ -563,100 +600,166 @@ export default function Grupos() {
         </Aviso>
       )}
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <StatCard value={grupos.length} label="Grupos activos" acento="gold" />
-        <StatCard value={totalEstudiantes} label="Estudiantes" acento="green" />
-        <StatCard value={pendientes} label="Por calificar" acento="red" />
-        {usaCoevaluacion && (
-          <StatCard
-            value={`${totalHabilitados}/${grupos.length}`}
-            label="Coevaluación activa"
-            acento={totalHabilitados > 0 ? 'green' : 'gold'}
-          />
-        )}
-      </div>
+      <PanelSesion
+        calificados={totalCalificados}
+        totalEvaluables={totalEvaluables}
+        usaCoevaluacion={usaCoevaluacion}
+        totalGrupos={grupos.length}
+        gruposCoevaluacion={totalHabilitados}
+        guardandoCoevaluacion={guardandoCoeval}
+        onToggleTodas={handleToggleTodas}
+        autoevaluacionHabilitada={autoevaluacionHabilitada}
+        guardandoAutoevaluacion={guardandoAutoevaluacion}
+        onCambiarAutoevaluacion={cambiarAutoevaluacion}
+        usaAsignacionAutonoma={usaAsignacionAutonoma}
+        asignacionAbierta={estadoAsignacion !== 'finalizada'}
+        guardandoAsignacion={guardandoEstado}
+        onCambiarAsignacion={cambiarEstadoAsignacion}
+      />
 
-      {/* Barra de control y guardado de coevaluación */}
-      {usaCoevaluacion && grupos.length > 0 && (
+      {usaCoevaluacion && (
         <ControlCoevaluacion
-          totalGrupos={grupos.length}
-          totalHabilitados={totalHabilitados}
-          hayCambios={hayCambiosCoeval}
+          cantidadCambios={gruposModificados}
           guardando={guardandoCoeval}
-          onToggleTodas={handleToggleTodas}
           onDescartar={handleDescartarCambios}
           onGuardar={handleGuardarCoeval}
         />
       )}
 
-      <ControlAutoevaluacion
-        habilitada={autoevaluacionHabilitada}
-        guardando={guardandoAutoevaluacion}
-        onCambiar={cambiarAutoevaluacion}
-      />
-
       {grupos.length === 0 ? (
         <Aviso>
-          No hay grupos en este hemisemestre todavía.{' '}
+          Este hemisemestre todavía no tiene grupos.{' '}
           <button
             className="underline font-semibold"
-            onClick={() => navigate('/profesor/admin')}
+            onClick={() =>
+              navigate('/profesor/admin/crear-materia-paralelo')
+            }
           >
-            Ir a Administración
-          </button>{' '}
-          para armarlos.
+            Armar los grupos
+          </button>
         </Aviso>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {grupos.map(g => (
-            <GrupoCard
-              key={g.id}
-              grupo={g}
-              mapaCalif={mapaCalif}
-              mapaNotas={mapaNotas}
-              esModificado={
-                Boolean(estadosGuardados.get(g.id)) !==
-                Boolean(g.coevaluacionHabilitada)
-              }
-              disabledCoevaluacion={guardandoCoeval}
-              usaCoevaluacion={usaCoevaluacion}
-              onToggleCheck={handleToggleCheck}
-              onToggleBloqueo={miembro => handleToggleBloqueo(g.id, miembro)}
-              bloqueoEnCurso={usuarioId =>
-                bloqueosEnCurso.has(`${g.id}:${usuarioId}`)
-              }
-              onCalificar={(personaId, nombreEstudiante, rolGrupo) =>
-                navigate(`/profesor/calificar/${personaId}`, {
-                  state: {
-                    nombreEstudiante,
-                    grupoId: g.id,
-                    grupoNumero: g.numero,
-                    tema: g.tema,
-                    rolGrupo,
-                    hemisemestreId: hemisemestreActivo.id,
-                    hemisemestreNombre: hemisemestreActivo.nombre,
-                    paraleloId: contexto.paraleloId
-                  }
-                })
-              }
-              onVerAutoevaluacion={(personaId, nombreEstudiante, rolGrupo) =>
-                navigate(`/profesor/autoevaluacion/${personaId}`, {
-                  state: {
-                    estudianteId: personaId,
-                    nombreEstudiante,
-                    grupoNumero: g.numero,
-                    rolGrupo,
-                    hemisemestreId: hemisemestreActivo.id,
-                    hemisemestreNombre: hemisemestreActivo.nombre
-                  }
-                })
-              }
-            />
-          ))}
-        </div>
-      )}
+        <>
+          {/* Búsqueda y filtro */}
+          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="relative block w-full sm:max-w-xs">
+              <span className="sr-only">Buscar estudiante, tema o grupo</span>
+              <SearchIcon
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-soft"
+                style={{ width: '1.1rem', height: '1.1rem' }}
+              />
+              <input
+                type="search"
+                value={busqueda}
+                onChange={e => setBusqueda(e.target.value)}
+                placeholder="Buscar estudiante, tema o grupo"
+                className="w-full rounded-sm border border-ink/20 bg-white py-2 pl-9 pr-3 text-sm text-ink transition focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/15 dark:border-white/20 dark:bg-slate-800 dark:text-slate-100"
+              />
+            </label>
 
+            <div
+              role="group"
+              aria-label="Filtrar integrantes"
+              className="inline-flex self-start rounded-sm border border-black/10 bg-white p-0.5 dark:border-white/10 sm:self-auto"
+            >
+              {FILTROS.map(f => (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={filtro === f.id}
+                  onClick={() => setFiltro(f.id)}
+                  className={`rounded-[4px] px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 ${
+                    filtro === f.id
+                      ? 'bg-sidebar text-white dark:bg-blue-500/30'
+                      : 'text-ink-mid hover:bg-surface hover:text-ink dark:hover:bg-white/5'
+                  }`}
+                >
+                  {f.label}
+                  {conteoFiltro[f.id] !== null && (
+                    <span
+                      className={`ml-1.5 tabular-nums ${
+                        filtro === f.id ? 'text-white/70' : 'text-ink-soft'
+                      }`}
+                    >
+                      {conteoFiltro[f.id]}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {gruposVisibles.length === 0 ? (
+            <div className="rounded-DEFAULT border border-dashed border-black/15 px-6 py-10 text-center">
+              <p className="text-sm font-semibold text-ink">
+                {filtro === 'pendientes' && !consulta
+                  ? 'Todos los estudiantes tienen nota.'
+                  : consulta
+                    ? `Ningún estudiante, tema o grupo coincide con “${busqueda.trim()}”.`
+                    : 'Ningún estudiante coincide con el filtro.'}
+              </p>
+              <button
+                type="button"
+                onClick={limpiarFiltros}
+                className="mt-2 inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300"
+              >
+                <CloseIcon style={{ width: '0.9rem', height: '0.9rem' }} />
+                Ver todos los grupos
+              </button>
+            </div>
+          ) : (
+            <ol className="divide-y divide-black/[0.07] rounded-DEFAULT border border-black/[0.11] bg-white shadow-card dark:divide-white/10 dark:border-white/10">
+              {gruposVisibles.map(({ grupo: g, miembros }) => (
+                <GrupoCard
+                  key={g.id}
+                  grupo={g}
+                  miembrosVisibles={hayFiltro ? miembros : undefined}
+                  mapaCalif={mapaCalif}
+                  mapaNotas={mapaNotas}
+                  esModificado={
+                    Boolean(estadosGuardados.get(g.id)) !==
+                    Boolean(g.coevaluacionHabilitada)
+                  }
+                  disabledCoevaluacion={guardandoCoeval}
+                  usaCoevaluacion={usaCoevaluacion}
+                  onToggleCheck={handleToggleCheck}
+                  onToggleBloqueo={miembro => handleToggleBloqueo(g.id, miembro)}
+                  bloqueoEnCurso={usuarioId =>
+                    bloqueosEnCurso.has(`${g.id}:${usuarioId}`)
+                  }
+                  onCalificar={(personaId, nombreEstudiante, rolGrupo) =>
+                    navigate(`/profesor/calificar/${personaId}`, {
+                      state: {
+                        nombreEstudiante,
+                        grupoId: g.id,
+                        grupoNumero: g.numero,
+                        tema: g.tema,
+                        rolGrupo,
+                        hemisemestreId: hemisemestreActivo.id,
+                        hemisemestreNombre: hemisemestreActivo.nombre,
+                        paraleloId: contexto.paraleloId
+                      }
+                    })
+                  }
+                  onVerAutoevaluacion={(personaId, nombreEstudiante, rolGrupo) =>
+                    navigate(`/profesor/autoevaluacion/${personaId}`, {
+                      state: {
+                        estudianteId: personaId,
+                        nombreEstudiante,
+                        grupoNumero: g.numero,
+                        rolGrupo,
+                        hemisemestreId: hemisemestreActivo.id,
+                        hemisemestreNombre: hemisemestreActivo.nombre
+                      }
+                    })
+                  }
+                />
+              ))}
+            </ol>
+          )}
+        </>
+      )}
     </div>
   )
 }

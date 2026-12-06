@@ -15,13 +15,12 @@ export default function Admin() {
   return (
     <div>
       {esInicio && (
-        <div className="mb-7">
-          <p className="text-xs font-semibold text-sice-green dark:text-emerald-300 mb-1.5">
-            Gestión docente
-          </p>
+        <div className="mb-8">
           <h1>Administración</h1>
           <p className="text-sm text-ink-soft mt-1">
-            Selecciona una función de administración.
+            {outletContext?.contexto && outletContext?.hemisemestreActivo
+              ? `${outletContext.contexto.etiqueta}, ${outletContext.hemisemestreActivo.nombre}`
+              : 'Prepara el paralelo, ajusta las rúbricas y cierra el hemisemestre.'}
           </p>
         </div>
       )}

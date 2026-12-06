@@ -2,7 +2,8 @@
 // Componentes UI reutilizables de SICE
 // ============================================================
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
 import DarkModeIcon from '@mui/icons-material/DarkMode'
 import LightModeIcon from '@mui/icons-material/LightMode'
 import CloseIcon from '@mui/icons-material/Close'
@@ -19,7 +20,7 @@ export function Button({
   ...props
 }) {
   const base =
-    'inline-flex items-center justify-center gap-1.5 font-semibold rounded-sm transition-all active:translate-y-px disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap'
+    'inline-flex items-center justify-center gap-1.5 font-semibold rounded-sm transition-all active:translate-y-px disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900'
   const variants = {
     primary:
       'bg-gold text-white border border-blue-700/20 shadow-sm hover:bg-blue-700 hover:shadow-md',
@@ -43,6 +44,117 @@ export function Button({
     >
       {children}
     </button>
+  )
+}
+
+// Interruptor de encendido/apagado. `etiqueta` describe qué controla.
+export function Interruptor({
+  activo,
+  onChange,
+  etiqueta,
+  disabled = false,
+  className = ''
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={Boolean(activo)}
+      aria-label={etiqueta}
+      title={etiqueta}
+      disabled={disabled}
+      onClick={() => onChange(!activo)}
+      className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 ${
+        activo ? 'bg-sice-green' : 'bg-slate-300 dark:bg-white/20'
+      } ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform duration-200 motion-reduce:transition-none ${
+          activo ? 'translate-x-[23px]' : 'translate-x-[3px]'
+        }`}
+      />
+    </button>
+  )
+}
+
+// Menú desplegable con acciones secundarias de una fila.
+// items: [{ label, descripcion?, icon?, onClick, disabled?, peligro? }]
+export function MenuAcciones({ etiqueta, items }) {
+  const [abierto, setAbierto] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    if (!abierto) return
+    function alClicFuera(e) {
+      if (!ref.current?.contains(e.target)) setAbierto(false)
+    }
+    function alTeclear(e) {
+      if (e.key === 'Escape') {
+        setAbierto(false)
+        ref.current?.querySelector('button')?.focus()
+      }
+    }
+    document.addEventListener('mousedown', alClicFuera)
+    document.addEventListener('keydown', alTeclear)
+    return () => {
+      document.removeEventListener('mousedown', alClicFuera)
+      document.removeEventListener('keydown', alTeclear)
+    }
+  }, [abierto])
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={abierto}
+        aria-label={etiqueta}
+        title={etiqueta}
+        onClick={() => setAbierto(v => !v)}
+        className={`inline-flex h-8 w-8 items-center justify-center rounded-sm text-ink-mid transition-colors hover:bg-gold-soft/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-slate-300 dark:hover:bg-white/10 ${
+          abierto ? 'bg-gold-soft/60 text-ink dark:bg-white/10' : ''
+        }`}
+      >
+        <MoreHorizIcon style={{ width: '1.25rem', height: '1.25rem' }} />
+      </button>
+      {abierto && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-40 mt-1 w-64 rounded-sm border border-black/10 bg-white py-1 shadow-md dark:border-white/10 dark:bg-[#1c2c45]"
+        >
+          {items.map(item => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              onClick={() => {
+                setAbierto(false)
+                item.onClick()
+              }}
+              className={`flex w-full items-start gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-surface disabled:opacity-45 focus-visible:bg-surface focus-visible:outline-none dark:hover:bg-white/5 dark:focus-visible:bg-white/5 ${
+                item.peligro ? 'text-sice-red dark:text-red-300' : 'text-ink'
+              }`}
+            >
+              {item.icon && (
+                <span className="mt-0.5 flex-shrink-0 [&>svg]:h-4 [&>svg]:w-4">
+                  {item.icon}
+                </span>
+              )}
+              <span className="min-w-0">
+                <span className="block font-semibold">{item.label}</span>
+                {item.descripcion && (
+                  <span className="mt-0.5 block text-xs leading-snug text-ink-soft">
+                    {item.descripcion}
+                  </span>
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
