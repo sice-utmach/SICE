@@ -12,6 +12,12 @@ const funciones = [
     titulo: 'Finalizar hemisemestre',
     descripcion:
       'Revisa y cierra las etapas pendientes del hemisemestre activo.'
+  },
+  {
+    to: 'rubricas',
+    titulo: 'Gestionar rúbricas',
+    descripcion:
+      'Personaliza criterios y puntajes para las evaluaciones de tus cursos.'
   }
 ]
 

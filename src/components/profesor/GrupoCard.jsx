@@ -15,7 +15,8 @@ export default function GrupoCard({
   disabledCoevaluacion = false,
   onToggleBloqueo,
   bloqueoEnCurso,
-  esModificado
+  esModificado,
+  usaCoevaluacion = true
 }) {
   const [detalle, setDetalle] = useState(null)
 
@@ -26,6 +27,7 @@ export default function GrupoCard({
           Grupo {grupo.numero}
         </p>
 
+        {usaCoevaluacion && (
         <label
           className={`inline-flex items-center gap-2 cursor-pointer select-none text-xs font-semibold px-2.5 py-1 rounded-full border transition-all ${
             grupo.coevaluacionHabilitada
@@ -57,6 +59,7 @@ export default function GrupoCard({
             />
           )}
         </label>
+        )}
       </div>
 
       <h2 className="text-base mb-4 leading-snug">{grupo.tema}</h2>
@@ -125,6 +128,7 @@ export default function GrupoCard({
               )} */}
 
               <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+                {usaCoevaluacion && (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -146,6 +150,7 @@ export default function GrupoCard({
                     </>
                   )}
                 </Button>
+                )}
                 <Button
                   size="sm"
                   variant="ghost"
@@ -162,10 +167,10 @@ export default function GrupoCard({
                 </Button>
                 <Button
                   size="sm"
-                  variant={calif ? 'outline' : 'primary'}
+                  variant={nota?.calificacionActual ? 'outline' : 'primary'}
                   onClick={() => onCalificar(m.usuarioId, m.nombre, m.rolGrupo)}
                 >
-                  {calif ? (
+                  {nota?.calificacionActual ? (
                     <>
                       <EditIcon className="w-4 h-4" /> Editar
                     </>

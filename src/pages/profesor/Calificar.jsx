@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import {
-  obtenerRubrica,
+  obtenerEvaluacionHemisemestre,
+  evaluacionDeRol,
   puntajeMaximo,
   leerRespuestas
 } from '../../lib/rubricas.js'
@@ -51,6 +52,7 @@ export default function Calificar() {
   const [exito, setExito] = useState(false)
   const [calificacionRolAnterior, setCalificacionRolAnterior] =
     useState(null)
+  const [configuracionAplicada, setConfiguracionAplicada] = useState(true)
 
   // Nombre del estudiante — lo recuperamos del state o lo mostramos como ID
   const nombreEstudiante = state?.nombreEstudiante ?? estudianteId
@@ -69,10 +71,10 @@ export default function Calificar() {
     setError('')
     setCalificacionRolAnterior(null)
     try {
-      const tipo =
-        rolGrupo === 'evaluador' ? 'CALIF_EVALUADOR' : 'CALIF_EXPOSITOR'
-      const r = await obtenerRubrica(tipo)
+      const configuracion = await obtenerEvaluacionHemisemestre(hemisemestreId)
+      const r = evaluacionDeRol(configuracion, rolGrupo).rubricaDocente
       setRubrica(r)
+      setConfiguracionAplicada(Boolean(configuracion.aplicadaEn))
 
       const existente = await obtenerCalificacionDocente(
         estudianteId,
@@ -183,6 +185,13 @@ export default function Calificar() {
           ({calificacionRolAnterior.puntaje} pts). Esa nota y su rúbrica se
           conservarán; esta calificación se guardará por separado para el rol
           actual.
+        </Aviso>
+      )}
+      {!configuracionAplicada && !exito && (
+        <Aviso>
+          Esta es la primera evaluación del hemisemestre. Al guardarla, las
+          rúbricas, las ponderaciones y la coevaluación de este hemisemestre
+          quedarán fijas.
         </Aviso>
       )}
       {exito && <Aviso variant="green">Calificación guardada.</Aviso>}

@@ -104,7 +104,20 @@ Si el usuario navega directamente a la URL sin estado, se muestra un error.
 ### Esquema de BD (v3)
 - `coordinador` → `lider` en `grupo_miembros`
 - `hemisemestres` se crean automáticamente al insertar un `paralelo` (trigger)
-- `configuracion_notas` (70/30) también se crea por trigger
+- `configuracion_notas` es una tabla heredada y ya no se usa.
+  `configuracion_notas_profesor` es la plantilla del profesor (si usa coevaluación y
+  ponderaciones). `configuracion_notas_hemisemestre` es la configuración efectiva de
+  cada hemisemestre: las 4 rúbricas, las ponderaciones, `usa_coevaluacion`,
+  `usa_evaluador` y `aplicada_en`. Sin evaluador, sus rúbricas son null y el trigger
+  `validar_rol_evaluador_hemisemestre` impide asignar ese rol en `grupo_miembros`. Mientras `aplicada_en` es null se sincroniza con la plantilla y las
+  rúbricas activas del profesor; se fija al aplicarla o con la primera evaluación.
+- En el frontend, las rúbricas y pesos se obtienen SIEMPRE con
+  `obtenerEvaluacionHemisemestre(hemisemestreId)` y `evaluacionDeRol(config, rol)`
+  (`src/lib/rubricas.js`), nunca buscando "la rúbrica activa" por tipo.
+- El trigger `validar_evaluacion_hemisemestre` valida la rúbrica de
+  calificaciones, coevaluaciones y autoevaluaciones y recalcula `puntaje`.
+- Las rúbricas solo se escriben con las RPC `guardar_rubrica`, `activar_rubrica`,
+  `deshabilitar_rubrica` y `editar_textos_rubrica` (RLS: escritura directa solo admin).
 - `grupo_miembros` tiene `hemisemestre_id`: grupo, rol y líder se guardan
   por hemisemestre. Por defecto se crean iguales en ambos, pero pueden
   modificarse por separado. En el estudiante, `contexto.membresias` guarda
@@ -154,3 +167,8 @@ contiene el flujo guiado de pasos. Para una base ya instalada, ejecutar
 `supabase/migrations/migracion_finalizar_hemisemestre.sql`.
 
 Ejecutar en ese orden, cada uno en una sola pasada en el SQL Editor.
+En bases ya instaladas, aplicar una sola vez
+`schemas/migracion_completa.sql` para actualizar desde el esquema anterior. Consolida
+rúbricas por profesor, historial, ponderaciones, configuración y validación por hemisemestre,
+y rol evaluador opcional. No ejecutarla junto con las migraciones individuales que consolida;
+si alguna ya fue aplicada, verificar el estado de la base antes de continuar.

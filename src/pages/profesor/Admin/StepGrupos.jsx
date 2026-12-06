@@ -8,7 +8,8 @@ import {
   moverIntegrante,
   actualizarTemaGrupo,
   actualizarRolesGrupo,
-  etiquetaHemisemestre
+  etiquetaHemisemestre,
+  obtenerUsoEvaluador
 } from '../../../lib/data.js'
 import {
   Panel,
@@ -63,6 +64,8 @@ export default function StepGrupos({
   const [modoAgregar, setModoAgregar] = useState(null)
   const [modoEdicion, setModoEdicion] = useState(false)
   const [actualizando, setActualizando] = useState(false)
+  // hemisemestreId → si usa el rol evaluador (configuración del hemisemestre).
+  const [usoEvaluador, setUsoEvaluador] = useState(new Map())
   const cargarVersionRef = useRef(0)
   const operacionEnProgresoRef = useRef(false)
   const paraleloActual = paralelos.find(
@@ -110,6 +113,13 @@ export default function StepGrupos({
 
   function hemisDestino(aplicarAmbos) {
     return aplicarAmbos && otroHemi ? [hemiActual, otroHemi] : [hemiActual]
+  }
+
+  // El rol evaluador solo se ofrece si todos los hemisemestres afectados lo usan.
+  function permiteEvaluador(aplicarAmbos) {
+    return hemisDestino(aplicarAmbos).every(
+      h => !h || usoEvaluador.get(h.id) !== false
+    )
   }
 
   const siguienteNumero = useMemo(() => {
@@ -188,11 +198,13 @@ export default function StepGrupos({
     if (!silenciosa) setCargando(true)
     setError('')
     try {
-      const [sg, gs] = await Promise.all([
+      const [sg, gs, uso] = await Promise.all([
         obtenerEstudiantesSinGrupo(paraleloId, hemisemestres),
-        obtenerGruposBase(paraleloId)
+        obtenerGruposBase(paraleloId),
+        obtenerUsoEvaluador(hemisemestres.map(h => h.id))
       ])
       if (version !== cargarVersionRef.current) return
+      setUsoEvaluador(uso)
 
       // Deduplicar grupos defensivamente por id y ordenar por número
       const mapaGrupos = new Map()
@@ -326,6 +338,7 @@ export default function StepGrupos({
           siguienteNumero={siguienteNumero}
           paraleloId={paraleloId}
           hemisemestres={hemisemestres}
+          permiteEvaluador={permiteEvaluador}
           onOperacionInicio={() => {
             operacionEnProgresoRef.current = true
           }}
@@ -382,6 +395,7 @@ export default function StepGrupos({
                 modoMover={modoMover?.grupoOrigenId === g.id ? modoMover : null}
                 modoEdicion={modoEdicion}
                 catalogoFijo={catalogoFijo}
+                permiteEvaluador={permiteEvaluador}
                 onEditarTema={() => setModoEditar(g.id)}
                 onCerrarEditar={() => setModoEditar(null)}
                 onEditarRoles={() => setModoEditarRoles(g.id)}
@@ -516,6 +530,7 @@ function TarjetaGrupo({
   modoAgregar,
   modoEdicion,
   catalogoFijo,
+  permiteEvaluador = () => true,
   onEditarTema,
   onCerrarEditar,
   onEditarRoles,
@@ -622,6 +637,9 @@ function TarjetaGrupo({
   )
   const moverReplicable = Boolean(otroHemi && miembroMoverOtroHemi)
   const aplicarMoverAmbos = moverReplicable && moverAmbos
+  const evaluadorEnRoles = permiteEvaluador(aplicarRolesAmbos)
+  const evaluadorAlAgregar = permiteEvaluador(aplicarAgregarAmbos)
+  const evaluadorAlMover = permiteEvaluador(aplicarMoverAmbos)
   const requiereNuevoLider =
     miembroMover?.lider === true ||
     (aplicarMoverAmbos && miembroMoverOtroHemi?.lider === true)
@@ -916,7 +934,7 @@ function TarjetaGrupo({
                 onChange={e => setRolAgregar(e.target.value)}
               >
                 <option value="expositor">Expositor</option>
-                <option value="evaluador">Evaluador</option>
+                {evaluadorAlAgregar && <option value="evaluador">Evaluador</option>}
               </Select>
             </div>
             <div className="flex gap-2 sm:pb-0">
@@ -1027,7 +1045,7 @@ function TarjetaGrupo({
                   className="w-32 text-xs py-1.5"
                 >
                   <option value="expositor">Expositor</option>
-                  <option value="evaluador">Evaluador</option>
+                  {evaluadorEnRoles && <option value="evaluador">Evaluador</option>}
                 </Select>
                 <label className="flex items-center gap-1 text-xs text-ink-mid">
                   <input
@@ -1146,7 +1164,7 @@ function TarjetaGrupo({
                 }}
               >
                 <option value="expositor">Expositor</option>
-                <option value="evaluador">Evaluador</option>
+                {evaluadorAlMover && <option value="evaluador">Evaluador</option>}
               </Select>
             </div>
             {requiereNuevoLider && (

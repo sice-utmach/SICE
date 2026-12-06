@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { obtenerReporteNotasHemisemestre } from '../../lib/data.js'
 import { descargarReporteNotasExcel } from '../../lib/reportes.js'
-import { obtenerRubrica, puntajeMaximo } from '../../lib/rubricas.js'
 import {
   Aviso,
   Button,
@@ -48,14 +47,12 @@ export default function Reportes() {
     setAdvertencia('')
     try {
       const seleccionados = TIPOS_REPORTE[tipo]
-      const rubricas = await cargarRubricas()
       const reportes = await Promise.all(
         seleccionados.map(orden => {
           const hemi = hemisemestres.find(h => h.orden === orden)
           return obtenerReporteNotasHemisemestre(
             contexto.paraleloId,
-            hemi.id,
-            rubricas
+            hemi.id
           ).then(reporte => ({ hemi, reporte }))
         })
       )
@@ -113,7 +110,11 @@ export default function Reportes() {
         filas: [...estudiantes.values()],
         nombreParalelo: contexto.etiqueta,
         nombrePeriodo: contexto.periodoNombre,
-        nombresHemisemestres: nombres
+        nombresHemisemestres: nombres,
+        ponderacionesPorHemisemestre: reportes.map(({ hemi, reporte }) => ({
+          nombre: hemi.nombre,
+          ...reporte.ponderaciones
+        }))
       })
       if (pendientes.length > 0) {
         const mensaje = `Reporte generado con notas incompletas: ${pendientes.join(
@@ -131,26 +132,6 @@ export default function Reportes() {
     } finally {
       setProcesando(false)
       setTipoProcesamiento(null)
-    }
-  }
-
-  async function cargarRubricas() {
-    const [docExpositor, docEvaluador, coevExpositor, coevEvaluador] =
-      await Promise.all([
-        obtenerRubrica('CALIF_EXPOSITOR'),
-        obtenerRubrica('CALIF_EVALUADOR'),
-        obtenerRubrica('COEVAL_EXPOSITOR'),
-        obtenerRubrica('COEVAL_EVALUADOR')
-      ])
-    return {
-      docExpositor,
-      docEvaluador,
-      docExpositorMax: puntajeMaximo(docExpositor),
-      docEvaluadorMax: puntajeMaximo(docEvaluador),
-      coevExpositor,
-      coevEvaluador,
-      coevExpositorMax: puntajeMaximo(coevExpositor),
-      coevEvaluadorMax: puntajeMaximo(coevEvaluador)
     }
   }
 

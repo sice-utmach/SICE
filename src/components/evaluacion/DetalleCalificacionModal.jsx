@@ -9,6 +9,10 @@ export default function DetalleCalificacionModal({
   detalle,
   onVerAutoevaluacion
 }) {
+  const pesoDocente = detalle.nota?.pesoDocente ?? 70
+  const pesoDocenteAnterior = detalle.nota?.pesoDocenteAnterior ?? 70
+  const pesoCoev = detalle.nota?.pesoCoev ?? 30
+
   return createPortal(
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 px-4"
@@ -44,15 +48,33 @@ export default function DetalleCalificacionModal({
 
         <div className="flex flex-col gap-2">
           <DetalleCalificacion
-            label="Calificación docente (70%)"
-            valor={detalle.nota?.docente * 0.7}
-            ponderacion={70}
+            label={`Calificación docente (${pesoDocente}%)`}
+            valor={
+              detalle.nota?.docente == null
+                ? null
+                : (detalle.nota.docente * pesoDocente) / 100
+            }
+            ponderacion={pesoDocente}
           />
 
+          {detalle.nota?.docenteAnterior != null && (
+            <DetalleCalificacion
+              label={`Calificación docente anterior (${pesoDocenteAnterior}%)`}
+              valor={
+                (detalle.nota.docenteAnterior * pesoDocenteAnterior) / 100
+              }
+              ponderacion={pesoDocenteAnterior}
+            />
+          )}
+
           <DetalleCalificacion
-            label="Promedio coevaluación (30%)"
-            valor={detalle.nota?.coevaluacion * 0.3}
-            ponderacion={30}
+            label={`Promedio coevaluación (${pesoCoev}%)`}
+            valor={
+              detalle.nota?.coevaluacion == null
+                ? null
+                : (detalle.nota.coevaluacion * pesoCoev) / 100
+            }
+            ponderacion={pesoCoev}
           />
 
           <div className="pt-3 mt-2 border-t border-black/10 dark:border-white/15">

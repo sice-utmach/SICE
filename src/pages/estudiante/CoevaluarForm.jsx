@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { useOutletContext } from 'react-router-dom'
 import {
-  obtenerRubrica,
+  obtenerEvaluacionHemisemestre,
   leerRespuestas
 } from '../../lib/rubricas.js'
 import { guardarCoevaluacion, obtenerEstadoCoevaluacionGrupo } from '../../lib/data.js'
@@ -24,7 +23,6 @@ export default function CoevaluarForm() {
   const { state } = useLocation()
   const navigate = useNavigate()
   const { perfil } = useAuth()
-  const { contexto } = useOutletContext()
 
   const {
     grupoNumero,
@@ -50,19 +48,21 @@ export default function CoevaluarForm() {
   async function cargar() {
     setCargando(true)
     try {
-      const promesas = [
-        obtenerRubrica('COEVAL_EXPOSITOR'),
-        obtenerRubrica('COEVAL_EVALUADOR')
-      ]
-      if (hemisemestreId && grupoId) {
-        promesas.push(obtenerEstadoCoevaluacionGrupo(grupoId, hemisemestreId))
+      if (!hemisemestreId || !grupoId) {
+        throw new Error(
+          'Faltan datos de navegación. Vuelve a la lista de coevaluaciones.'
+        )
       }
-      const [rExp, rEval, estadoHabilitado] = await Promise.all(promesas)
-      setRubricaExp(rExp)
-      setRubricaEval(rEval)
-      if (estadoHabilitado !== undefined) {
-        setHabilitado(Boolean(estadoHabilitado))
+      const [configuracion, estadoHabilitado] = await Promise.all([
+        obtenerEvaluacionHemisemestre(hemisemestreId),
+        obtenerEstadoCoevaluacionGrupo(grupoId, hemisemestreId)
+      ])
+      if (!configuracion.usaCoevaluacion) {
+        throw new Error('Este hemisemestre no usa coevaluación.')
       }
+      setRubricaExp(configuracion.rubricas.COEVAL_EXPOSITOR)
+      setRubricaEval(configuracion.rubricas.COEVAL_EVALUADOR)
+      setHabilitado(Boolean(estadoHabilitado))
     } catch (e) {
       setError(e.message)
       notificar.error(e)

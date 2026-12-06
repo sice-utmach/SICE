@@ -7,7 +7,8 @@ export default function TarjetaAsignacionGrupo({
   soyMiembro,
   guardando,
   onActualizar,
-  onGuardar
+  onGuardar,
+  permiteEvaluador = true
 }) {
   return (
     <Panel className="flex flex-col h-full">
@@ -53,7 +54,7 @@ export default function TarjetaAsignacionGrupo({
                 className="text-xs"
               >
                 <option value="expositor">Expositor</option>
-                <option value="evaluador">Evaluador</option>
+                {permiteEvaluador && <option value="evaluador">Evaluador</option>}
               </Select>
             </label>
             <label className="flex items-center gap-1 text-xs text-ink-mid">

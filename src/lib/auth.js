@@ -86,6 +86,7 @@ export async function obtenerContextosProfesor(profesorId) {
 
   const paralelos = data.map(p => ({
     paraleloId: p.id,
+    profesorId,
     codigo: p.codigo,
     materiaId: p.materias?.id,
     materiaNombre: p.materias?.nombre ?? '—',
@@ -104,7 +105,7 @@ export async function obtenerContextoEstudiante(usuarioId) {
   const { data, error } = await supabase
     .from('matriculas')
     .select(
-      'paralelo_id, paralelos(codigo, materias(nombre), periodos(nombre))'
+      'paralelo_id, paralelos(profesor_id, codigo, materias(nombre), periodos(nombre))'
     )
     .eq('usuario_id', usuarioId)
     .order('id', { ascending: false })
@@ -130,6 +131,7 @@ export async function obtenerContextoEstudiante(usuarioId) {
   const p = data.paralelos
   return {
     paraleloId: data.paralelo_id,
+    profesorId: p?.profesor_id ?? null,
     codigo: p?.codigo ?? '',
     materiaNombre: p?.materias?.nombre ?? '—',
     periodoNombre: p?.periodos?.nombre ?? '—',

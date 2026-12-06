@@ -4,6 +4,7 @@ import {
   obtenerGruposConDetalle,
   obtenerPendientesDocente
 } from '../../lib/data.js'
+import { obtenerEvaluacionHemisemestre } from '../../lib/rubricas.js'
 import {
   Aviso,
   Button,
@@ -55,7 +56,14 @@ export default function Pendientes() {
         contexto.paraleloId,
         hemisemestreActivo.id
       )
-      const ps = await obtenerPendientesDocente(grupos, hemisemestreActivo.id)
+      const configuracion = await obtenerEvaluacionHemisemestre(
+        hemisemestreActivo.id
+      )
+      const ps = await obtenerPendientesDocente(
+        grupos,
+        hemisemestreActivo.id,
+        configuracion
+      )
       setPendientes(ps)
     } catch (e) {
       setError(e.message)

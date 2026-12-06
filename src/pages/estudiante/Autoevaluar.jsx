@@ -6,7 +6,11 @@ import {
   obtenerAutoevaluaciones,
   obtenerEstadoAutoevaluacion
 } from '../../lib/data.js'
-import { leerRespuestas, obtenerRubrica } from '../../lib/rubricas.js'
+import {
+  leerRespuestas,
+  obtenerEvaluacionHemisemestre,
+  evaluacionDeRol
+} from '../../lib/rubricas.js'
 import { notificar } from '../../lib/notifications.js'
 import RubricaForm from '../../components/evaluacion/RubricaForm.jsx'
 import {
@@ -20,9 +24,6 @@ import {
 import SendIcon from '@mui/icons-material/Send'
 import EditIcon from '@mui/icons-material/Edit'
 import { useRealtimeRefresh } from '../../lib/realtime.js'
-
-const TIPOS_EXPOSITOR = ['CALIF_EXPOSITOR', 'COEVAL_EXPOSITOR']
-const TIPOS_EVALUADOR = ['CALIF_EVALUADOR', 'COEVAL_EVALUADOR']
 
 export default function Autoevaluar() {
   const { perfil } = useAuth()
@@ -45,8 +46,6 @@ export default function Autoevaluar() {
   const hemisemestreIdRef = useRef(null)
   hemisemestreIdRef.current = hemisemestreActivo?.id
 
-  const tipos =
-    contexto?.rolGrupo === 'evaluador' ? TIPOS_EVALUADOR : TIPOS_EXPOSITOR
 
   function getEvaluaciones() {
     return rubricas.map(rubrica => {
@@ -109,7 +108,14 @@ export default function Autoevaluar() {
       edicionGuardadaRef.current = edicionRef.current
     }
     try {
-      const rs = await Promise.all(tipos.map(obtenerRubrica))
+      const configuracion = await obtenerEvaluacionHemisemestre(
+        hemisemestreActivo.id
+      )
+      const { rubricaDocente, rubricaCoevaluacion } = evaluacionDeRol(
+        configuracion,
+        contexto.rolGrupo
+      )
+      const rs = [rubricaDocente, rubricaCoevaluacion].filter(Boolean)
       const [estado, respuestas] = await Promise.all([
         obtenerEstadoAutoevaluacion(contexto.paraleloId, hemisemestreActivo.id),
         obtenerAutoevaluaciones(

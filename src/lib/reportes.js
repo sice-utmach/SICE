@@ -12,10 +12,17 @@ export function descargarReporteNotasExcel({
   filas,
   nombreParalelo,
   nombrePeriodo,
-  nombresHemisemestres
+  nombresHemisemestres,
+  ponderacionesPorHemisemestre
 }) {
   const titulo = `Reporte de notas finales · ${nombreParalelo}`
-  const subtitulo = `${nombrePeriodo} · ${nombresHemisemestres.join(' y ')} · Ponderación: 70% docente / 30% coevaluación`
+  const textoPonderaciones = ponderacionesPorHemisemestre
+    .map(
+      ponderacion =>
+        `${ponderacion.nombre}: expositor ${ponderacion.peso_docente_expositor}/${ponderacion.peso_coevaluacion_expositor}%, evaluador ${ponderacion.peso_docente_evaluador}/${ponderacion.peso_coevaluacion_evaluador}%`
+    )
+    .join(' · ')
+  const subtitulo = `${nombrePeriodo} · ${nombresHemisemestres.join(' y ')} · Ponderaciones docente/coevaluación: ${textoPonderaciones}`
   const encabezados = [
     'Estudiante',
     'Grupo',

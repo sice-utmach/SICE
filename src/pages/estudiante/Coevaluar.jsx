@@ -6,6 +6,7 @@ import {
   obtenerEvaluadosPorGrupo,
   miembrosCoevaluables
 } from '../../lib/data.js'
+import { obtenerEvaluacionHemisemestre } from '../../lib/rubricas.js'
 import {
   Eyebrow,
   StatCard,
@@ -27,6 +28,7 @@ export default function Coevaluar() {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [actualizando, setActualizando] = useState(false)
+  const [usaCoevaluacion, setUsaCoevaluacion] = useState(true)
   const cargarVersionRef = useRef(0)
 
   useEffect(() => {
@@ -42,10 +44,22 @@ export default function Coevaluar() {
     if (!silenciosa) setCargando(true)
     setError('')
     try {
-      const [todos, evaluadosPorGrupo] = await Promise.all([
+      const [todos, evaluadosPorGrupo, configuracion] = await Promise.all([
         obtenerGruposConDetalle(contexto.paraleloId, hemisemestreActivo.id),
-        obtenerEvaluadosPorGrupo(perfil.id, hemisemestreActivo.id)
+        obtenerEvaluadosPorGrupo(perfil.id, hemisemestreActivo.id),
+        obtenerEvaluacionHemisemestre(hemisemestreActivo.id)
       ])
+      if (version !== cargarVersionRef.current) return
+      setUsaCoevaluacion(configuracion.usaCoevaluacion)
+      if (!configuracion.usaCoevaluacion) {
+        setGrupos([])
+        setEstados([])
+        return
+      }
+      const rubricasPorTipo = {
+        COEVAL_EXPOSITOR: configuracion.rubricas.COEVAL_EXPOSITOR.id,
+        COEVAL_EVALUADOR: configuracion.rubricas.COEVAL_EVALUADOR?.id
+      }
       // Solo se coevalúa a los integrantes no bloqueados por el docente. Una
       // evaluación cuenta como hecha para el rol/rúbrica actual del integrante.
       const otros = todos
@@ -61,7 +75,9 @@ export default function Coevaluar() {
                 m.rolGrupo === 'evaluador'
                   ? 'COEVAL_EVALUADOR'
                   : 'COEVAL_EXPOSITOR'
-              return !evaluados.get(m.usuarioId)?.has(tipoRubrica)
+              return !evaluados
+                .get(m.usuarioId)
+                ?.has(rubricasPorTipo[tipoRubrica])
             })
           }
         })
@@ -90,6 +106,17 @@ export default function Coevaluar() {
   }
 
   if (cargando) return <LoadingSkeleton variant="coevaluar" />
+  if (!usaCoevaluacion)
+    return (
+      <div>
+        <Eyebrow>{hemisemestreActivo?.nombre}</Eyebrow>
+        <h1 className="mb-4">Coevaluar a otros grupos</h1>
+        <Aviso>
+          Tu docente no usa coevaluación en este hemisemestre. Tu nota depende
+          solo de la calificación docente.
+        </Aviso>
+      </div>
+    )
   // if (error) return <Aviso variant="red">{error}</Aviso>
 
   const disponibles = grupos.filter(

@@ -5,7 +5,8 @@ import {
   asignarEstudianteGrupo,
   etiquetaHemisemestre,
   obtenerGruposConDetalle,
-  obtenerCalificacionesDocente
+  obtenerCalificacionesDocente,
+  obtenerUsoEvaluador
 } from '../../lib/data.js'
 import {
   Eyebrow,
@@ -28,6 +29,8 @@ export default function MiGrupo() {
   const [error, setError] = useState('')
   const [exito, setExito] = useState('')
   const [borradores, setBorradores] = useState({})
+  // hemisemestreId → si usa el rol evaluador.
+  const [usoEvaluador, setUsoEvaluador] = useState(new Map())
 
   // Por defecto la elección se aplica en ambos hemisemestres, salvo que el
   // estudiante ya tenga asignaciones distintas en cada uno.
@@ -81,11 +84,12 @@ export default function MiGrupo() {
     if (!silenciosa) setCargando(true)
     setError('')
     try {
-      const nuevosGrupos = await obtenerGruposConDetalle(
-        contexto.paraleloId,
-        hemisemestreActivo.id
-      )
+      const [nuevosGrupos, uso] = await Promise.all([
+        obtenerGruposConDetalle(contexto.paraleloId, hemisemestreActivo.id),
+        obtenerUsoEvaluador((hemisemestres ?? []).map(h => h.id))
+      ])
       setGrupos(nuevosGrupos)
+      setUsoEvaluador(uso)
       setBorradores(
         Object.fromEntries(
           nuevosGrupos.map(grupo => {
@@ -115,6 +119,14 @@ export default function MiGrupo() {
     [grupos, perfil?.id]
   )
   const abierta = hemisemestreActivo?.estado_asignacion !== 'finalizada'
+  // El rol evaluador solo se ofrece si todos los hemisemestres destino lo usan.
+  const hemisDestinoVista =
+    (aplicarAmbos && puedeAplicarAmbos) || !otroHemi
+      ? hemisemestres ?? []
+      : [hemisemestreActivo]
+  const permiteEvaluador = hemisDestinoVista.every(
+    h => !h || usoEvaluador.get(h.id) !== false
+  )
 
   async function guardarAsignacion(grupoId) {
     const borrador = borradores[grupoId] ?? {
@@ -308,6 +320,7 @@ export default function MiGrupo() {
               guardando={grupoGuardandoId !== null}
               onActualizar={cambios => actualizarBorrador(grupo.id, cambios)}
               onGuardar={() => guardarAsignacion(grupo.id)}
+              permiteEvaluador={permiteEvaluador}
             />
           )
         })}

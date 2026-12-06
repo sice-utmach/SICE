@@ -1,4 +1,9 @@
 import { supabase } from './supabase.js'
+import {
+  obtenerEvaluacionHemisemestre,
+  evaluacionDeRol,
+  puntajeMaximo
+} from './rubricas.js'
 
 // ---- Periodos ----
 
@@ -55,7 +60,7 @@ export async function obtenerParalelosProfesor(profesorId) {
 // ---- Paralelos ----
 
 // Crea el paralelo si no existe. El trigger de BD crea automáticamente
-// los 2 hemisemestres y la configuracion_notas (70/30).
+// los hemisemestres y sus ponderaciones históricas iniciales.
 export async function upsertParalelo({
   materiaId,
   periodoId,
@@ -562,6 +567,107 @@ export async function configurarAutoevaluacion(
   if (error) throw error
 }
 
+const PONDERACIONES_NOTAS_PREDETERMINADAS = {
+  usa_coevaluacion: true,
+  usa_evaluador: true,
+  peso_docente_expositor: 70,
+  peso_coevaluacion_expositor: 30,
+  peso_docente_evaluador: 70,
+  peso_coevaluacion_evaluador: 30
+}
+
+// Plantilla del profesor: se copia a sus hemisemestres no aplicados.
+export async function obtenerConfiguracionNotasProfesor(profesorId) {
+  const { data, error } = await supabase
+    .from('configuracion_notas_profesor')
+    .select(
+      'usa_coevaluacion, usa_evaluador, peso_docente_expositor, peso_coevaluacion_expositor, peso_docente_evaluador, peso_coevaluacion_evaluador'
+    )
+    .eq('profesor_id', profesorId)
+    .maybeSingle()
+  if (error) throw error
+  return data ?? { ...PONDERACIONES_NOTAS_PREDETERMINADAS }
+}
+
+// Guarda la plantilla y devuelve cuántos hemisemestres no aplicados se
+// actualizaron con ella.
+export async function guardarConfiguracionNotasProfesor(
+  profesorId,
+  ponderaciones
+) {
+  const { data, error } = await supabase.rpc(
+    'guardar_configuracion_notas_profesor',
+    {
+      p_usa_coevaluacion: Boolean(ponderaciones.usa_coevaluacion),
+      p_usa_evaluador: Boolean(ponderaciones.usa_evaluador),
+      p_peso_docente_expositor: Number(ponderaciones.peso_docente_expositor),
+      p_peso_coevaluacion_expositor: Number(
+        ponderaciones.peso_coevaluacion_expositor
+      ),
+      p_peso_docente_evaluador: Number(ponderaciones.peso_docente_evaluador),
+      p_peso_coevaluacion_evaluador: Number(
+        ponderaciones.peso_coevaluacion_evaluador
+      )
+    }
+  )
+  if (error) throw error
+  return {
+    configuracion: await obtenerConfiguracionNotasProfesor(profesorId),
+    hemisemestresActualizados: data ?? 0
+  }
+}
+
+// Estado de la configuración de los hemisemestres de los paralelos del
+// profesor (más recientes primero).
+export async function obtenerHemisemestresConfiguracion(profesorId) {
+  const { data, error } = await supabase
+    .from('paralelos')
+    .select(
+      'id, codigo, creado_en, materias(nombre), periodos(nombre), hemisemestres!hemisemestres_paralelo_id_fkey(id, nombre, orden, configuracion_notas_hemisemestre(usa_coevaluacion, usa_evaluador, aplicada_en, peso_docente_expositor, peso_coevaluacion_expositor, peso_docente_evaluador, peso_coevaluacion_evaluador, rubrica_calif_expositor_id, rubrica_calif_evaluador_id, rubrica_coeval_expositor_id, rubrica_coeval_evaluador_id))'
+    )
+    .eq('profesor_id', profesorId)
+    .order('creado_en', { ascending: false })
+  if (error) throw error
+  return (data ?? []).flatMap(paralelo =>
+    [...(paralelo.hemisemestres ?? [])]
+      .sort((a, b) => a.orden - b.orden)
+      .map(hemisemestre => {
+        const relacion = hemisemestre.configuracion_notas_hemisemestre
+        const configuracion = Array.isArray(relacion) ? relacion[0] : relacion
+        return {
+          hemisemestreId: hemisemestre.id,
+          hemisemestreNombre: hemisemestre.nombre,
+          paraleloId: paralelo.id,
+          paraleloEtiqueta: `${paralelo.materias?.nombre ?? '—'} · Paralelo ${paralelo.codigo}`,
+          periodoNombre: paralelo.periodos?.nombre ?? '—',
+          configuracion: configuracion ?? null
+        }
+      })
+  )
+}
+
+// Mapa hemisemestreId → si el hemisemestre usa el rol evaluador.
+export async function obtenerUsoEvaluador(hemisemestreIds) {
+  const ids = hemisemestreIds.filter(Boolean)
+  if (ids.length === 0) return new Map()
+  const { data, error } = await supabase
+    .from('configuracion_notas_hemisemestre')
+    .select('hemisemestre_id, usa_evaluador')
+    .in('hemisemestre_id', ids)
+  if (error) throw error
+  return new Map(
+    (data ?? []).map(fila => [fila.hemisemestre_id, fila.usa_evaluador])
+  )
+}
+
+// Fija la configuración (rúbricas, pesos y coevaluación) del hemisemestre.
+export async function aplicarConfiguracionHemisemestre(hemisemestreId) {
+  const { error } = await supabase.rpc('aplicar_configuracion_hemisemestre', {
+    p_hemisemestre_id: hemisemestreId
+  })
+  if (error) throw error
+}
+
 export async function obtenerAutoevaluaciones(
   estudianteId,
   hemisemestreId,
@@ -1000,26 +1106,33 @@ export async function obtenerMapaCalificacionesDocente(
   return mapa
 }
 
-export async function obtenerPendientesDocente(grupos, hemisemestreId) {
+export async function obtenerPendientesDocente(
+  grupos,
+  hemisemestreId,
+  configuracion
+) {
   const estudianteIds = grupos.flatMap(g => g.miembros.map(m => m.usuarioId))
   if (estudianteIds.length === 0) return []
 
   const { data: calificados, error } = await supabase
     .from('calificaciones_docente')
-    .select('estudiante_id, rubricas(tipo)')
+    .select('estudiante_id, rubrica_id')
     .eq('hemisemestre_id', hemisemestreId)
     .in('estudiante_id', estudianteIds)
   if (error) throw error
 
-  const rolesCalificados = new Set(
-    calificados.map(c => `${c.estudiante_id}:${c.rubricas?.tipo}`)
+  const rubricasCalificadas = new Set(
+    calificados.map(c => `${c.estudiante_id}:${c.rubrica_id}`)
   )
   const pendientes = []
   grupos.forEach(g =>
     g.miembros.forEach(m => {
-      const tipoRubricaActual =
-        m.rolGrupo === 'evaluador' ? 'CALIF_EVALUADOR' : 'CALIF_EXPOSITOR'
-      if (!rolesCalificados.has(`${m.usuarioId}:${tipoRubricaActual}`))
+      const { rubricaDocente, pesoDocente } = evaluacionDeRol(
+        configuracion,
+        m.rolGrupo
+      )
+      if (pesoDocente === 0) return
+      if (!rubricasCalificadas.has(`${m.usuarioId}:${rubricaDocente.id}`))
         pendientes.push({ ...m, grupoNumero: g.numero, grupoId: g.id })
     })
   )
@@ -1029,28 +1142,11 @@ export async function obtenerPendientesDocente(grupos, hemisemestreId) {
 // Redondea a 1 decimal (evita errores de coma flotante al sumar).
 const redondear1 = valor => Math.round(valor * 10) / 10
 
-function puntajeMaximoRubricaRelacion(rubrica) {
-  return (rubrica?.rubrica_categorias ?? []).reduce(
-    (total, categoria) =>
-      total +
-      categoria.rubrica_criterios.reduce(
-        (subtotal, criterio) =>
-          subtotal +
-          Math.max(
-            ...criterio.rubrica_opciones.map(opcion => Number(opcion.puntos)),
-            0
-          ),
-        0
-      ),
-    0
-  )
-}
-
 export async function obtenerReporteNotasHemisemestre(
   paraleloId,
-  hemisemestreId,
-  rubricas
+  hemisemestreId
 ) {
+  const configuracion = await obtenerEvaluacionHemisemestre(hemisemestreId)
   const grupos = await obtenerGruposConDetalle(paraleloId, hemisemestreId)
   const estudiantes = grupos.flatMap(grupo => grupo.miembros)
   const ids = estudiantes.map(estudiante => estudiante.usuarioId)
@@ -1063,17 +1159,23 @@ export async function obtenerReporteNotasHemisemestre(
     (
       await Promise.all(
         grupos.flatMap(grupo =>
-          grupo.miembros.map(async estudiante => [
-            estudiante.usuarioId,
-            await obtenerPromedioCoeval(
-              grupo.id,
-              hemisemestreId,
-              estudiante.rolGrupo === 'evaluador'
-                ? rubricas.coevEvaluador.id
-                : rubricas.coevExpositor.id,
-              estudiante.usuarioId
+          grupo.miembros.map(async estudiante => {
+            const { rubricaCoevaluacion } = evaluacionDeRol(
+              configuracion,
+              estudiante.rolGrupo
             )
-          ])
+            return [
+              estudiante.usuarioId,
+              rubricaCoevaluacion
+                ? await obtenerPromedioCoeval(
+                    grupo.id,
+                    hemisemestreId,
+                    rubricaCoevaluacion.id,
+                    estudiante.usuarioId
+                  )
+                : null
+            ]
+          })
         )
       )
     )
@@ -1089,37 +1191,43 @@ export async function obtenerReporteNotasHemisemestre(
       const esEvaluador = estudiante.rolGrupo === 'evaluador'
       const calificaciones =
         mapaCalificaciones.get(estudiante.usuarioId) ?? []
-      const maxDocActual = esEvaluador
-        ? rubricas.docEvaluadorMax
-        : rubricas.docExpositorMax
-      const tipoRubricaDocente = esEvaluador
-        ? 'CALIF_EVALUADOR'
-        : 'CALIF_EXPOSITOR'
-      const calificacionValida =
-        calificaciones.find(
-          fila => fila.rubricas?.tipo === tipoRubricaDocente
-        ) ?? calificaciones[0]
-      const maxDoc =
-        puntajeMaximoRubricaRelacion(calificacionValida?.rubricas) ||
-        maxDocActual
-      const maxCoev = esEvaluador
-        ? rubricas.coevEvaluadorMax
-        : rubricas.coevExpositorMax
+      const {
+        rubricaDocente,
+        rubricaCoevaluacion,
+        pesoDocente,
+        pesoCoevaluacion: pesoCoev
+      } = evaluacionDeRol(configuracion, estudiante.rolGrupo)
+      const maxDocActual = puntajeMaximo(rubricaDocente)
+      const calificacionValida = calificaciones.find(
+        fila => fila.rubrica_id === rubricaDocente.id
+      )
+      const maxCoev = rubricaCoevaluacion
+        ? puntajeMaximo(rubricaCoevaluacion)
+        : 0
       const promedio = promediosPorEstudiante.get(estudiante.usuarioId)
       const bloqueado = estudiante.coevaluacionBloqueada
-      const docente = calificacionValida
-        ? redondear1((Number(calificacionValida.puntaje) / maxDoc) * 70)
-        : null
+      const docente =
+        pesoDocente === 0
+          ? 0
+          : calificacionValida && maxDocActual > 0
+            ? redondear1(
+                (Number(calificacionValida.puntaje) / maxDocActual) *
+                  pesoDocente
+              )
+            : null
       // Se usa el promedio actual aunque no todos hayan coevaluado aún.
       // Si el docente bloqueó su coevaluación, este componente vale 0.
-      const coevaluacion = bloqueado
-        ? 0
-        : promedio && promedio.cantidad > 0
-          ? redondear1((promedio.promedio / maxCoev) * 30)
-          : null
+      const coevaluacion =
+        pesoCoev === 0 || bloqueado
+          ? 0
+          : promedio && promedio.cantidad > 0 && maxCoev > 0
+            ? redondear1((promedio.promedio / maxCoev) * pesoCoev)
+            : null
 
-      if (!calificacionValida) pendientesDocente.push(estudiante.nombre)
+      if (pesoDocente > 0 && !calificacionValida)
+        pendientesDocente.push(estudiante.nombre)
       if (
+        pesoCoev > 0 &&
         !bloqueado &&
         esperadas > 0 &&
         (!promedio || promedio.cantidad < esperadas)
@@ -1150,7 +1258,9 @@ export async function obtenerReporteNotasHemisemestre(
     filas,
     pendientesDocente,
     pendientesCoevaluacion: [...pendientesCoevaluacion.values()],
-    totalEstudiantes
+    totalEstudiantes,
+    ponderaciones: configuracion.ponderaciones,
+    usaCoevaluacion: configuracion.usaCoevaluacion
   }
 }
 
@@ -1263,22 +1373,22 @@ export async function yaCoevaluoGrupo(
   return estudianteIds.every(id => evaluados.has(id))
 }
 
-// Integrantes y roles ya coevaluados por un evaluador en un hemisemestre.
-// Devuelve Map grupoId → Map(estudianteId → Set(tipo de rúbrica)).
+// Integrantes y versiones de rúbrica ya coevaluadas por un evaluador.
+// Devuelve Map grupoId → Map(estudianteId → Set(rubricaId)).
 export async function obtenerEvaluadosPorGrupo(evaluadorId, hemisemestreId) {
   const { data, error } = await supabase
     .from('coevaluaciones')
-    .select('grupo_evaluado_id, estudiante_evaluado_id, rubricas(tipo)')
+    .select('grupo_evaluado_id, estudiante_evaluado_id, rubrica_id')
     .eq('evaluador_id', evaluadorId)
     .eq('hemisemestre_id', hemisemestreId)
   if (error) throw error
   const mapa = new Map()
   ;(data ?? []).forEach(fila => {
     const evaluados = mapa.get(fila.grupo_evaluado_id) ?? new Map()
-    const tiposRubrica =
+    const rubricas =
       evaluados.get(fila.estudiante_evaluado_id) ?? new Set()
-    if (fila.rubricas?.tipo) tiposRubrica.add(fila.rubricas.tipo)
-    evaluados.set(fila.estudiante_evaluado_id, tiposRubrica)
+    if (fila.rubrica_id) rubricas.add(fila.rubrica_id)
+    evaluados.set(fila.estudiante_evaluado_id, rubricas)
     mapa.set(fila.grupo_evaluado_id, evaluados)
   })
   return mapa

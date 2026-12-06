@@ -21,6 +21,7 @@ import Admin from './pages/profesor/Admin/index.jsx'
 import InicioAdmin from './pages/profesor/Admin/Inicio.jsx'
 import CrearMateriaParalelo from './pages/profesor/Admin/CrearMateriaParalelo.jsx'
 import FinalizarHemisemestre from './pages/profesor/Admin/FinalizarHemisemestre.jsx'
+import Rubricas from './pages/profesor/Admin/Rubricas.jsx'
 import Coevaluaciones from './pages/profesor/Coevaluaciones.jsx'
 
 // Páginas del estudiante
@@ -164,6 +165,7 @@ export default function App() {
                 path="finalizar-hemisemestre"
                 element={<FinalizarHemisemestre />}
               />
+              <Route path="rubricas" element={<Rubricas />} />
             </Route>
             <Route
               path="profesor/estudiantes"

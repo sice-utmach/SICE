@@ -8,7 +8,8 @@ import {
   obtenerBloqueosCoevaluacionEstudiante
 } from '../../lib/data.js'
 import {
-  obtenerRubrica,
+  obtenerEvaluacionHemisemestre,
+  evaluacionDeRol,
   obtenerRubricaPorId,
   puntajeMaximo
 } from '../../lib/rubricas.js'
@@ -27,9 +28,6 @@ import AssignmentIcon from '@mui/icons-material/Assignment'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import { notificar } from '../../lib/notifications.js'
-
-const PESO_PROF = 0.7
-const PESO_COEV = 0.3
 
 export default function Notas() {
   const { perfil } = useAuth()
@@ -111,29 +109,28 @@ export default function Notas() {
     if (!silenciosa) setCargando(true)
     setError('')
     try {
-      const [docExp, docEval, coevExp, coevEval, bloqueos] = await Promise.all([
-        obtenerRubrica('CALIF_EXPOSITOR'),
-        obtenerRubrica('CALIF_EVALUADOR'),
-        obtenerRubrica('COEVAL_EXPOSITOR'),
-        obtenerRubrica('COEVAL_EVALUADOR'),
-        obtenerBloqueosCoevaluacionEstudiante(
-          perfil.id,
-          hemisemestres.map(hs => hs.id)
-        )
-      ])
+      const bloqueos = await obtenerBloqueosCoevaluacionEstudiante(
+        perfil.id,
+        hemisemestres.map(hs => hs.id)
+      )
 
       const bs = await Promise.all(
         hemisemestres.map(async hs => {
-          // Grupo y rol pueden ser distintos en cada hemisemestre.
+          // Grupo y rol pueden ser distintos en cada hemisemestre. Las
+          // rúbricas y los pesos son los configurados para ese hemisemestre.
           const membresia = contexto.membresias?.[hs.id]
           const esEvaluador = membresia?.rolGrupo === 'evaluador'
-          const rubricaEsperada = esEvaluador ? docEval : docExp
-          const rubricaCoev = esEvaluador ? coevEval : coevExp
-          const maxCoev = puntajeMaximo(rubricaCoev)
+          const configuracion = await obtenerEvaluacionHemisemestre(hs.id)
+          const ponderaciones = configuracion.ponderaciones
+          const {
+            rubricaDocente: rubricaEsperada,
+            rubricaCoevaluacion: rubricaCoev
+          } = evaluacionDeRol(configuracion, membresia?.rolGrupo)
+          const maxCoev = rubricaCoev ? puntajeMaximo(rubricaCoev) : 0
 
           const [calificacionesDoc, coeval] = await Promise.all([
             obtenerCalificacionesDocente(perfil.id, hs.id),
-            membresia?.grupoId
+            membresia?.grupoId && rubricaCoev
               ? obtenerPromedioCoeval(
                   membresia.grupoId,
                   hs.id,
@@ -143,37 +140,65 @@ export default function Notas() {
               : null
           ])
 
+          // Cuenta la calificación hecha con la rúbrica del hemisemestre; si
+          // el rol cambió, se muestra la del rol anterior.
           const califDoc =
             calificacionesDoc.find(
               calificacion =>
-                calificacion.rubricas?.tipo === rubricaEsperada.tipo
-            ) ?? calificacionesDoc[0] ?? null
+                calificacion.rubrica_id === rubricaEsperada.id
+            ) ??
+            calificacionesDoc.find(
+              calificacion =>
+                calificacion.rubricas?.tipo &&
+                calificacion.rubricas.tipo !== rubricaEsperada.tipo
+            ) ??
+            null
           const rubricaDoc = califDoc
             ? califDoc.rubrica_id === rubricaEsperada.id
               ? rubricaEsperada
               : await obtenerRubricaPorId(califDoc.rubrica_id)
             : rubricaEsperada
           const maxDoc = puntajeMaximo(rubricaDoc)
+          const esEvaluadorDocente =
+            rubricaDoc.tipo === 'CALIF_EVALUADOR'
+          const pesoDocente = esEvaluadorDocente
+            ? ponderaciones.peso_docente_evaluador
+            : ponderaciones.peso_docente_expositor
+          const pesoCoev = esEvaluador
+            ? ponderaciones.peso_coevaluacion_evaluador
+            : ponderaciones.peso_coevaluacion_expositor
           const calificacionRolAnterior =
             Boolean(califDoc) && rubricaDoc.tipo !== rubricaEsperada.tipo
           const docSobre100 = califDoc
-            ? (califDoc.puntaje / maxDoc) * 100
+            ? maxDoc > 0
+              ? (califDoc.puntaje / maxDoc) * 100
+              : null
             : null
 
           // Si el docente bloqueó su coevaluación, el componente vale 0.
           const coevBloqueada = bloqueos.has(hs.id)
-          const coevSobre100 = coevBloqueada
+          const coevSobre100 = pesoCoev === 0 || coevBloqueada
             ? 0
             : coeval
-              ? (coeval.promedio / maxCoev) * 100
+              ? maxCoev > 0
+                ? (coeval.promedio / maxCoev) * 100
+                : null
               : null
 
           // Aplicar la ponderación correspondiente a cada componente
           const docPonderado =
-            docSobre100 !== null ? docSobre100 * PESO_PROF : null
+            pesoDocente === 0
+              ? 0
+              : docSobre100 !== null
+                ? (docSobre100 * pesoDocente) / 100
+                : null
 
           const coevPonderado =
-            coevSobre100 !== null ? coevSobre100 * PESO_COEV : null
+            pesoCoev === 0
+              ? 0
+              : coevSobre100 !== null
+                ? (coevSobre100 * pesoCoev) / 100
+                : null
 
           // Convertir la suma ponderada a una nota sobre 10
           const final =
@@ -188,6 +213,8 @@ export default function Notas() {
             final,
             incompleto: docPonderado === null || coevPonderado === null,
             coevBloqueada,
+            pesoDocente,
+            pesoCoev,
             comentario: califDoc?.comentario ?? null,
             califDoc,
             rubricaDoc,
@@ -259,11 +286,11 @@ export default function Notas() {
                   <DetalleCalificacion
                     label={
                       calificacionRolAnterior
-                        ? 'Calificación docente anterior (70 %)'
-                        : 'Calificación docente (70 %)'
+                        ? `Calificación docente anterior (${pesoDocente} %)`
+                        : `Calificación docente (${pesoDocente} %)`
                     }
                     valor={docPonderado}
-                    ponderacion={70}
+                    ponderacion={pesoDocente}
                     className="py-2.5 border-b border-black/[0.07]"
                     textoPendiente="— pendiente"
                   />
@@ -358,9 +385,9 @@ export default function Notas() {
                   )}
 
                   <DetalleCalificacion
-                    label="Promedio coevaluación (30 %)"
+                    label={`Promedio coevaluación (${pesoCoev} %)`}
                     valor={coevPonderado}
-                    ponderacion={30}
+                    ponderacion={pesoCoev}
                     className="py-2.5 border-b border-black/[0.07]"
                     // textoPendiente="— pendiente"
                   />

@@ -13,7 +13,11 @@ import {
   configurarAutoevaluacion,
   obtenerMapaAutoevaluaciones
 } from '../../lib/data.js'
-import { obtenerRubrica, puntajeMaximo } from '../../lib/rubricas.js'
+import {
+  obtenerEvaluacionHemisemestre,
+  evaluacionDeRol,
+  puntajeMaximo
+} from '../../lib/rubricas.js'
 import {
   Eyebrow,
   StatCard,
@@ -35,6 +39,8 @@ export default function Grupos() {
   const [grupos, setGrupos] = useState([])
   const [mapaCalif, setMapaCalif] = useState(new Map())
   const [mapaNotas, setMapaNotas] = useState(new Map())
+  const [configuracionHemisemestre, setConfiguracionHemisemestre] =
+    useState(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [estadoAsignacion, setEstadoAsignacion] = useState('abierta')
@@ -138,40 +144,40 @@ export default function Grupos() {
       setEstadoAsignacion(estado)
       setAutoevaluacionHabilitada(estadoAuto)
       const ids = gs.flatMap(g => g.miembros.map(m => m.usuarioId))
-      const [mapa, rubricas] = await Promise.all([
+      const [mapa, configuracion] = await Promise.all([
         obtenerMapaCalificacionesDocente(ids, hemisemestreActivo.id),
-        Promise.all([
-          obtenerRubrica('CALIF_EXPOSITOR'),
-          obtenerRubrica('CALIF_EVALUADOR'),
-          obtenerRubrica('COEVAL_EXPOSITOR'),
-          obtenerRubrica('COEVAL_EVALUADOR')
-        ])
+        obtenerEvaluacionHemisemestre(hemisemestreActivo.id)
       ])
-      const [rubricaExp, rubricaEval, rubricaCoevExp, rubricaCoevEval] =
-        rubricas
-      const maxDocExp = puntajeMaximo(rubricaExp)
-      const maxDocEval = puntajeMaximo(rubricaEval)
-      const maxCoevExp = puntajeMaximo(rubricaCoevExp)
-      const maxCoevEval = puntajeMaximo(rubricaCoevEval)
+      setConfiguracionHemisemestre(configuracion)
+      const ponderaciones = configuracion.ponderaciones
+      const rubricaIds = Object.values(configuracion.rubricas)
+        .filter(Boolean)
+        .map(rubrica => rubrica.id)
       const mapaAutoevaluaciones = await obtenerMapaAutoevaluaciones(
         ids,
         hemisemestreActivo.id,
-        [rubricaExp.id, rubricaEval.id, rubricaCoevExp.id, rubricaCoevEval.id]
+        rubricaIds
       )
       const promediosPorEstudiante = new Map(
         await Promise.all(
           gs.flatMap(g =>
-            g.miembros.map(async miembro => [
-              miembro.usuarioId,
-              await obtenerPromedioCoeval(
-                g.id,
-                hemisemestreActivo.id,
-                miembro.rolGrupo === 'evaluador'
-                  ? rubricaCoevEval.id
-                  : rubricaCoevExp.id,
-                miembro.usuarioId
+            g.miembros.map(async miembro => {
+              const { rubricaCoevaluacion } = evaluacionDeRol(
+                configuracion,
+                miembro.rolGrupo
               )
-            ])
+              return [
+                miembro.usuarioId,
+                rubricaCoevaluacion
+                  ? await obtenerPromedioCoeval(
+                      g.id,
+                      hemisemestreActivo.id,
+                      rubricaCoevaluacion.id,
+                      miembro.usuarioId
+                    )
+                  : null
+              ]
+            })
           )
         )
       )
@@ -188,8 +194,14 @@ export default function Grupos() {
           const tipoRubricaDocente = esEvaluador
             ? 'CALIF_EVALUADOR'
             : 'CALIF_EXPOSITOR'
+          const {
+            rubricaDocente: rubricaDocenteActual,
+            rubricaCoevaluacion,
+            pesoDocente,
+            pesoCoevaluacion: pesoCoev
+          } = evaluacionDeRol(configuracion, m.rolGrupo)
           const califActual = calificaciones.find(
-            c => c.rubricas?.tipo === tipoRubricaDocente
+            c => c.rubrica_id === rubricaDocenteActual.id
           )
           const califOtroRol = calificaciones.find(
             c => c.rubricas?.tipo && c.rubricas.tipo !== tipoRubricaDocente
@@ -198,38 +210,80 @@ export default function Grupos() {
           const maxDoc =
             calif?.rubricas?.rubrica_categorias?.length > 0
               ? puntajeMaximo(calif.rubricas)
-              : esEvaluador
-                ? maxDocEval
-                : maxDocExp
-          const maxCoev = esEvaluador ? maxCoevEval : maxCoevExp
+              : puntajeMaximo(rubricaDocenteActual)
+          const maxCoev = rubricaCoevaluacion
+            ? puntajeMaximo(rubricaCoevaluacion)
+            : 0
           const promedio = promediosPorEstudiante.get(m.usuarioId)
           const autoevaluaciones = mapaAutoevaluaciones.get(m.usuarioId) ?? []
-          const rubricaAutoDocente = esEvaluador ? rubricaEval : rubricaExp
-          const rubricaAutoCoev = esEvaluador ? rubricaCoevEval : rubricaCoevExp
+          const rubricaAutoDocente = rubricaDocenteActual
+          const rubricaAutoCoev = rubricaCoevaluacion
           const autoDocente = autoevaluaciones.find(
             a => a.rubrica_id === rubricaAutoDocente.id
           )
-          const autoCoev = autoevaluaciones.find(
-            a => a.rubrica_id === rubricaAutoCoev.id
-          )
-          const autoevaluacion =
-            autoDocente && autoCoev
-              ? (Number(autoDocente.puntaje) /
-                  puntajeMaximo(rubricaAutoDocente)) *
-                  70 +
-                (Number(autoCoev.puntaje) / puntajeMaximo(rubricaAutoCoev)) * 30
-              : null
-          const docente = calif
-            ? (calif.puntaje / maxDoc) * 100
+          const autoCoev = rubricaAutoCoev
+            ? autoevaluaciones.find(a => a.rubrica_id === rubricaAutoCoev.id)
             : null
-          // Coevaluación bloqueada por el docente: el componente vale 0.
-          const coevaluacion = m.coevaluacionBloqueada
-            ? 0
-            : promedio
-              ? (promedio.promedio / maxCoev) * 100
+          const autoDocentePonderado =
+            pesoDocente === 0
+              ? 0
+              : autoDocente && puntajeMaximo(rubricaAutoDocente) > 0
+                ? (Number(autoDocente.puntaje) /
+                    puntajeMaximo(rubricaAutoDocente)) *
+                  pesoDocente
+                : null
+          const autoCoevPonderado =
+            pesoCoev === 0
+              ? 0
+              : autoCoev && puntajeMaximo(rubricaAutoCoev) > 0
+                ? (Number(autoCoev.puntaje) /
+                    puntajeMaximo(rubricaAutoCoev)) *
+                  pesoCoev
+                : null
+          const autoevaluacion =
+            autoDocentePonderado !== null && autoCoevPonderado !== null
+              ? autoDocentePonderado + autoCoevPonderado
               : null
+          const docente = califActual
+            ? maxDoc > 0
+              ? (califActual.puntaje / maxDoc) * 100
+              : null
+            : null
+          const docenteAnterior = !califActual && calif
+            ? maxDoc > 0
+              ? (calif.puntaje / maxDoc) * 100
+              : null
+            : null
+          const rubricaAnteriorEsEvaluador =
+            calif?.rubricas?.tipo === 'CALIF_EVALUADOR'
+          const pesoDocenteAnterior = rubricaAnteriorEsEvaluador
+            ? ponderaciones.peso_docente_evaluador
+            : ponderaciones.peso_docente_expositor
+          // Coevaluación bloqueada por el docente: el componente vale 0.
+          const coevaluacion =
+            pesoCoev === 0 || m.coevaluacionBloqueada
+            ? 0
+              : promedio && maxCoev > 0
+                ? (promedio.promedio / maxCoev) * 100
+                : null
+          const docentePonderado =
+            pesoDocente === 0
+              ? 0
+              : docente !== null
+                ? (docente * pesoDocente) / 100
+                : null
+          const coevaluacionPonderada =
+            pesoCoev === 0
+              ? 0
+              : coevaluacion !== null
+                ? (coevaluacion * pesoCoev) / 100
+                : null
           notas.set(m.usuarioId, {
             docente,
+            docenteAnterior,
+            pesoDocente,
+            pesoDocenteAnterior,
+            pesoCoev,
             calificacionActual: califActual ?? null,
             calificacionOtroRol: califOtroRol ?? null,
             coevaluacion,
@@ -238,8 +292,8 @@ export default function Grupos() {
               promedio !== null &&
               promedio.cantidad >= coevaluacionesEsperadas,
             final:
-              docente !== null && coevaluacion !== null
-                ? docente * 0.7 + coevaluacion * 0.3
+              docentePonderado !== null && coevaluacionPonderada !== null
+                ? docentePonderado + coevaluacionPonderada
                 : null,
             autoevaluacion
           })
@@ -423,8 +477,10 @@ export default function Grupos() {
     )
 
   const totalEstudiantes = grupos.flatMap(g => g.miembros).length
-  const totalCalificados = mapaCalif.size
-  const pendientes = totalEstudiantes - totalCalificados
+  const usaCoevaluacion = configuracionHemisemestre?.usaCoevaluacion ?? true
+  const pendientes = [...mapaNotas.values()].filter(
+    nota => nota.pesoDocente > 0 && !nota.calificacionActual
+  ).length
   const totalHabilitados = grupos.filter(g => g.coevaluacionHabilitada).length
   const hayCambiosCoeval = grupos.some(
     g =>
@@ -442,10 +498,17 @@ export default function Grupos() {
           <h1>Grupos y temas</h1>
           <p className="text-sm text-ink-soft mt-1">
             Selecciona un integrante para registrar o editar su calificación.
-            Habilita la coevaluación conforme los grupos vayan exponiendo. Si
-            un estudiante no presentó con su grupo, bloquea su coevaluación de
-            forma individual.
+            {usaCoevaluacion &&
+              ' Habilita la coevaluación conforme los grupos vayan exponiendo. Si un estudiante no presentó con su grupo, bloquea su coevaluación de forma individual.'}
           </p>
+          {configuracionHemisemestre && (
+            <p className="mt-2 text-xs text-ink-soft">
+              {configuracionHemisemestre.aplicadaEn
+                ? 'Rúbricas y ponderaciones fijas para este hemisemestre.'
+                : 'Las rúbricas y ponderaciones quedarán fijas con la primera evaluación. Puedes revisarlas en Administración → Gestionar rúbricas.'}
+              {!usaCoevaluacion && ' Este hemisemestre no usa coevaluación.'}
+            </p>
+          )}
           {usaAsignacionAutonoma ? (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <Badge
@@ -505,15 +568,17 @@ export default function Grupos() {
         <StatCard value={grupos.length} label="Grupos activos" acento="gold" />
         <StatCard value={totalEstudiantes} label="Estudiantes" acento="green" />
         <StatCard value={pendientes} label="Por calificar" acento="red" />
-        <StatCard
-          value={`${totalHabilitados}/${grupos.length}`}
-          label="Coevaluación activa"
-          acento={totalHabilitados > 0 ? 'green' : 'gold'}
-        />
+        {usaCoevaluacion && (
+          <StatCard
+            value={`${totalHabilitados}/${grupos.length}`}
+            label="Coevaluación activa"
+            acento={totalHabilitados > 0 ? 'green' : 'gold'}
+          />
+        )}
       </div>
 
       {/* Barra de control y guardado de coevaluación */}
-      {grupos.length > 0 && (
+      {usaCoevaluacion && grupos.length > 0 && (
         <ControlCoevaluacion
           totalGrupos={grupos.length}
           totalHabilitados={totalHabilitados}
@@ -555,6 +620,7 @@ export default function Grupos() {
                 Boolean(g.coevaluacionHabilitada)
               }
               disabledCoevaluacion={guardandoCoeval}
+              usaCoevaluacion={usaCoevaluacion}
               onToggleCheck={handleToggleCheck}
               onToggleBloqueo={miembro => handleToggleBloqueo(g.id, miembro)}
               bloqueoEnCurso={usuarioId =>

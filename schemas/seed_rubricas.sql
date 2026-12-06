@@ -14,9 +14,6 @@
 -- en el SQL Editor de Supabase Studio.
 -- ============================================================
 
-create unique index if not exists rubricas_tipo_version_unique
-  on public.rubricas (tipo, version);
-
 do $$
 declare
   r_id uuid;

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { obtenerAutoevaluaciones } from '../../lib/data.js'
-import { obtenerRubrica, puntajeMaximo } from '../../lib/rubricas.js'
+import {
+  obtenerEvaluacionHemisemestre,
+  evaluacionDeRol
+} from '../../lib/rubricas.js'
 import RubricaForm from '../../components/evaluacion/RubricaForm.jsx'
 import {
   Eyebrow,
@@ -19,11 +22,6 @@ export default function Autoevaluacion() {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
 
-  const tipos =
-    state?.rolGrupo === 'evaluador'
-      ? ['CALIF_EVALUADOR', 'COEVAL_EVALUADOR']
-      : ['CALIF_EXPOSITOR', 'COEVAL_EXPOSITOR']
-
   useEffect(() => {
     if (!state?.estudianteId || !state?.hemisemestreId) {
       setError('Faltan datos de navegación. Vuelve a la lista de grupos.')
@@ -37,7 +35,14 @@ export default function Autoevaluacion() {
     setCargando(true)
     setError('')
     try {
-      const rs = await Promise.all(tipos.map(obtenerRubrica))
+      const configuracion = await obtenerEvaluacionHemisemestre(
+        state.hemisemestreId
+      )
+      const { rubricaDocente, rubricaCoevaluacion } = evaluacionDeRol(
+        configuracion,
+        state.rolGrupo
+      )
+      const rs = [rubricaDocente, rubricaCoevaluacion].filter(Boolean)
       const filas = await obtenerAutoevaluaciones(
         state.estudianteId,
         state.hemisemestreId,
@@ -95,7 +100,7 @@ export default function Autoevaluacion() {
             >
               <RubricaForm
                 rubrica={rubrica}
-                seleccionadas={respuesta.respuestas}
+                seleccionadas={respuesta?.respuestas ?? new Map()}
                 soloLectura
               />
             </div>

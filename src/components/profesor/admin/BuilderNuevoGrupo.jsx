@@ -17,6 +17,7 @@ export default function BuilderNuevoGrupo({
   siguienteNumero,
   paraleloId,
   hemisemestres,
+  permiteEvaluador = () => true,
   onOperacionInicio,
   onOperacionFin,
   onCreado,
@@ -35,6 +36,7 @@ export default function BuilderNuevoGrupo({
     Boolean(otroHemi) &&
     [...seleccionados.keys()].every(uid => idsSinGrupoOtroHemi.has(uid))
   const aplicarEnAmbos = replicableEnOtroHemi && crearEnAmbos
+  const evaluadorDisponible = permiteEvaluador(aplicarEnAmbos)
 
   useEffect(() => {
     setSeleccionados(prev => {
@@ -174,7 +176,7 @@ export default function BuilderNuevoGrupo({
                         className="w-32 text-xs py-1.5"
                       >
                         <option value="expositor">Expositor</option>
-                        <option value="evaluador">Evaluador</option>
+                        {evaluadorDisponible && <option value="evaluador">Evaluador</option>}
                       </Select>
                       <label className="flex items-center gap-1 text-xs text-ink-mid flex-shrink-0">
                         <input
