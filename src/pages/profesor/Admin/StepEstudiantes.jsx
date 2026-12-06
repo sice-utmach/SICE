@@ -1,16 +1,12 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../../lib/supabase.js'
-import {
-  matricularEstudiantes,
-  obtenerHemisemestres
-} from '../../../lib/data.js'
+import { matricularEstudiantes } from '../../../lib/data.js'
 import {
   descargarCredencialesExcel,
   descargarTexto,
   importarEstudiantes
 } from '../../../lib/importarEstudiantes.js'
-import { Panel, Button, Aviso, Spinner } from '../../../components/ui/index.jsx'
-import { SelectorParalelo } from './StepParalelo.jsx'
+import { Button, Aviso, Spinner } from '../../../components/ui/index.jsx'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import DownloadIcon from '@mui/icons-material/Download'
@@ -49,8 +45,6 @@ function normalizarCuentas(data) {
 
 export default function StepEstudiantes({
   paraleloId,
-  paralelos,
-  onParaleloSeleccionado,
   onAvanzar,
   onRetroceder
 }) {
@@ -59,20 +53,6 @@ export default function StepEstudiantes({
   const [procesando, setProcesando] = useState(false)
   const [resultado, setResultado] = useState(null) // { creados, errores, credenciales }
   const [error, setError] = useState('')
-
-  async function seleccionarParalelo(id) {
-    setArchivo(null)
-    setImportacion(null)
-    setResultado(null)
-    setError('')
-    try {
-      const hemisemestres = await obtenerHemisemestres(id)
-      onParaleloSeleccionado({ paraleloId: id, hemisemestres })
-    } catch (e) {
-      setError(e.message)
-      notificar.error(e)
-    }
-  }
 
   async function seleccionarArchivo(nuevoArchivo) {
     setArchivo(nuevoArchivo)
@@ -169,157 +149,217 @@ export default function StepEstudiantes({
     }
   }
 
-  return (
-    <Panel>
-      <h3 className="mb-1">Paso 2 — Subir estudiantes</h3>
-      <div className="mb-5">
-        <SelectorParalelo
-          paralelos={paralelos}
-          value={paraleloId}
-          onChange={seleccionarParalelo}
-        />
-      </div>
-      <p className="text-sm text-ink-soft mb-5">
-        Sube un Excel o CSV con columnas{' '}
-        <code className="bg-surface px-1 rounded text-xs">nombre_completo</code>{' '}
-        y <code className="bg-surface px-1 rounded text-xs">correo</code>. Las
-        cuentas se crean automáticamente y recibirás un archivo{' '}
-        <strong>credenciales_estudiantes.xlsx</strong> para distribuir.
-      </p>
+  const contenedor =
+    'rounded-DEFAULT border border-black/[0.11] bg-white shadow-card dark:border-white/10'
+  const pie =
+    'flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.07] px-5 py-4 dark:border-white/10 sm:px-6'
+  const enlace =
+    'inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300'
+  const listos = importacion?.registros.length ?? 0
+  const conErrores = importacion?.errores.length ?? 0
 
-      {error && <Aviso variant="red">{error}</Aviso>}
-
-      {!resultado ? (
-        <div className="flex flex-col gap-4">
-          {/* Formato esperado */}
-          <div className="bg-surface rounded-sm p-3 font-mono text-xs leading-relaxed text-ink-mid">
-            nombre_completo,correo
-            <br />
-            Malla Cordova Wagner,wmalla@utmach.edu.ec
-            <br />
-            Pérez López Ana,aperez@utmach.edu.ec
-          </div>
-
-          <ZonaArchivo
-            key={paraleloId}
-            archivo={archivo}
-            onArchivo={seleccionarArchivo}
-            onRechazado={mensaje => {
-              setError(mensaje)
-              notificar.aviso(mensaje)
-            }}
-          />
-
-          {archivo && importacion && (
-            <div className="flex flex-col gap-2 text-xs text-ink-soft">
-              <p>
-                <strong className="text-ink">{archivo.name}</strong> ·{' '}
-                {importacion.registros.length} estudiante
-                {importacion.registros.length !== 1 ? 's' : ''} listo
-                {importacion.registros.length !== 1 ? 's' : ''}
+  if (resultado) {
+    return (
+      <section className={contenedor}>
+        <div className="flex flex-col gap-4 p-5 sm:p-6">
+          <div className="flex items-start gap-3">
+            <CheckCircleIcon
+              className="mt-0.5 flex-shrink-0 text-sice-green dark:text-emerald-400"
+              style={{ width: '1.5rem', height: '1.5rem' }}
+            />
+            <div>
+              <p className="text-base font-bold text-ink">
+                {resultado.creados}{' '}
+                {resultado.creados === 1
+                  ? 'estudiante matriculado'
+                  : 'estudiantes matriculados'}
               </p>
-              {importacion.errores.length > 0 && (
-                <Aviso variant="amber">
-                  {importacion.errores.length} fila
-                  {importacion.errores.length !== 1 ? 's' : ''} con problemas:
-                  <ul className="mt-1.5 list-disc list-inside">
-                    {importacion.errores.map((detalle, indice) => (
-                      <li key={indice}>
-                        Fila {detalle.fila}:{' '}
-                        {detalle.email ? `${detalle.email} — ` : ''}
-                        {detalle.mensaje}
-                      </li>
-                    ))}
-                  </ul>
-                </Aviso>
-              )}
-              <div className="flex flex-wrap gap-3 items-center">
-                <button
-                  type="button"
-                  className="flex items-center gap-1 text-xs text-sice-green dark:text-emerald-300 font-semibold hover:underline"
-                  onClick={() =>
-                    descargarTexto(
-                      'estudiantes-normalizados.csv',
-                      importacion.csv
-                    )
-                  }
-                >
-                  Descargar CSV normalizado
-                </button>
-                {/* {importacion.registros.length > 0 && (
-                  <span>
-                    Primeros registros:{' '}
-                    {importacion.registros
-                      .slice(0, 3)
-                      .map(r => r.nombre_completo)
-                      .join(', ')}
-                    {importacion.registros.length > 3 ? '…' : ''}
-                  </span>
-                )} */}
-              </div>
+              <p className="mt-0.5 text-sm text-ink-mid">
+                Se descargó <strong>credenciales_estudiantes.xlsx</strong> con
+                el correo y la contraseña de cada cuenta. Entrégalo a tus
+                estudiantes.
+              </p>
+              <button
+                type="button"
+                className={`${enlace} mt-2`}
+                onClick={() =>
+                  descargarCredencialesExcel(resultado.credenciales)
+                }
+              >
+                <DownloadIcon style={{ width: '0.95rem', height: '0.95rem' }} />
+                Descargar las credenciales otra vez
+              </button>
             </div>
-          )}
-
-          <div className="flex gap-3 justify-between">
-            <Button variant="outline" onClick={onRetroceder}>
-              <>
-                <ArrowBackIcon className="w-4 h-4" /> Volver
-              </>
-            </Button>
-            <Button onClick={handleProcesar} disabled={procesando || !archivo}>
-              {procesando ? (
-                <>
-                  <Spinner className="w-4 h-4" /> Procesando…
-                </>
-              ) : (
-                'Crear cuentas y matricular'
-              )}
-            </Button>
           </div>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <Aviso variant="green">
-            <CheckCircleIcon className="w-4 h-4 inline align-text-bottom mr-1" />{' '}
-            {resultado.creados} cuenta{resultado.creados !== 1 ? 's' : ''}{' '}
-            matriculada
-            {resultado.creados !== 1 ? 's' : ''}. Se descargó{' '}
-            <strong>credenciales_estudiantes.xlsx</strong> automáticamente.
-          </Aviso>
 
           {resultado.errores.length > 0 && (
             <Aviso variant="amber">
-              {resultado.errores.length} cuenta
-              {resultado.errores.length !== 1 ? 's' : ''} no se pudo
-              {resultado.errores.length !== 1 ? 'ieron' : ''} crear:
-              <ul className="mt-1.5 list-disc list-inside text-xs">
-                {resultado.errores.map((e, i) => (
-                  <li key={i}>
-                    {e.email}: {e.mensaje}
-                  </li>
-                ))}
-              </ul>
+              <span>
+                {resultado.errores.length === 1
+                  ? 'No se pudo crear 1 cuenta:'
+                  : `No se pudieron crear ${resultado.errores.length} cuentas:`}
+                <ul className="mt-1.5 list-disc pl-5 text-xs">
+                  {resultado.errores.map((e, i) => (
+                    <li key={i}>
+                      {e.email}: {e.mensaje}
+                    </li>
+                  ))}
+                </ul>
+              </span>
             </Aviso>
           )}
-
-          <button
-            className="text-xs flex items-center text-sice-green dark:text-emerald-300 font-semibold hover:underline self-start"
-            onClick={() => descargarCredencialesExcel(resultado.credenciales)}
-          >
-            <DownloadIcon className="w-4 h-4 inline align-text-bottom" /> Volver
-            a descargar las credenciales
-          </button>
-
-          <div className="flex gap-3 justify-between">
-            <Button variant="outline" onClick={onRetroceder}>
-              <ArrowBackIcon className="w-4 h-4" /> Volver
-            </Button>
-            <Button onClick={() => onAvanzar({})}>
-              <ArrowForwardIcon className="w-4 h-4" /> Continuar a grupos
-            </Button>
-          </div>
         </div>
-      )}
-    </Panel>
+        <div className={pie}>
+          <Button variant="ghost" onClick={onRetroceder}>
+            <ArrowBackIcon style={{ width: '1rem', height: '1rem' }} />
+            Paralelo
+          </Button>
+          <Button onClick={() => onAvanzar({})}>
+            Continuar con grupos
+            <ArrowForwardIcon style={{ width: '1rem', height: '1rem' }} />
+          </Button>
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <section className={contenedor}>
+      <div className="flex flex-col gap-5 p-5 sm:p-6">
+        <div>
+          <h3>Importa la lista de estudiantes</h3>
+          <p className="mt-1 max-w-prose text-sm text-ink-mid">
+            Sube un Excel o CSV con dos columnas. Se crea una cuenta por
+            estudiante, se matricula en este paralelo y recibes un archivo con
+            sus credenciales para repartir.
+          </p>
+        </div>
+
+        <figure>
+          <figcaption className="mb-1.5 text-xs font-semibold text-ink-mid">
+            Formato esperado
+          </figcaption>
+          <div className="overflow-x-auto rounded-sm border border-black/10 dark:border-white/10">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-surface dark:bg-white/[0.04]">
+                <tr>
+                  <th className="px-3 py-1.5 font-mono font-semibold text-ink">
+                    nombre_completo
+                  </th>
+                  <th className="px-3 py-1.5 font-mono font-semibold text-ink">
+                    correo
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="text-ink-mid">
+                <tr className="border-t border-black/[0.06] dark:border-white/[0.07]">
+                  <td className="px-3 py-1.5">Malla Cordova Wagner</td>
+                  <td className="px-3 py-1.5">wmalla@utmach.edu.ec</td>
+                </tr>
+                <tr className="border-t border-black/[0.06] dark:border-white/[0.07]">
+                  <td className="px-3 py-1.5">Pérez López Ana</td>
+                  <td className="px-3 py-1.5">aperez@utmach.edu.ec</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </figure>
+
+        {error && (
+          <Aviso variant="red" dismissible>
+            {error}
+          </Aviso>
+        )}
+
+        <ZonaArchivo
+          key={paraleloId}
+          archivo={archivo}
+          onArchivo={seleccionarArchivo}
+          onRechazado={mensaje => {
+            setError(mensaje)
+            notificar.aviso(mensaje)
+          }}
+        />
+
+        {archivo && importacion && (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-ink-mid">
+              <strong className="font-semibold text-ink tabular-nums">
+                {listos}
+              </strong>{' '}
+              {listos === 1 ? 'estudiante listo' : 'estudiantes listos'} para
+              importar
+              {conErrores > 0 && (
+                <>
+                  ,{' '}
+                  <strong className="font-semibold text-sice-amber dark:text-amber-300">
+                    {conErrores} {conErrores === 1 ? 'fila' : 'filas'} con
+                    problemas
+                  </strong>
+                </>
+              )}
+              .
+            </p>
+            {conErrores > 0 && (
+              <div className="rounded-sm border border-sice-amber/25 bg-sice-amber-soft px-4 py-3 text-xs text-sice-amber dark:text-amber-200">
+                <p className="mb-1.5 font-semibold">
+                  Corrige estas filas en el archivo y vuelve a subirlo:
+                </p>
+                <ul className="max-h-40 list-disc space-y-0.5 overflow-y-auto pl-5">
+                  {importacion.errores.map((detalle, indice) => (
+                    <li key={indice}>
+                      Fila {detalle.fila}
+                      {detalle.email ? ` (${detalle.email})` : ''}:{' '}
+                      {detalle.mensaje}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <button
+              type="button"
+              className={`${enlace} self-start`}
+              onClick={() =>
+                descargarTexto('estudiantes-normalizados.csv', importacion.csv)
+              }
+            >
+              <DownloadIcon style={{ width: '0.95rem', height: '0.95rem' }} />
+              Descargar el CSV normalizado
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className={pie}>
+        <Button variant="ghost" onClick={onRetroceder}>
+          <ArrowBackIcon style={{ width: '1rem', height: '1rem' }} />
+          Paralelo
+        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => onAvanzar({})}
+            className="rounded-sm px-1 text-sm font-semibold text-ink-mid hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50"
+            title="Para paralelos que ya tienen estudiantes matriculados"
+          >
+            Continuar sin importar
+          </button>
+          <Button
+            onClick={handleProcesar}
+            disabled={procesando || !archivo || conErrores > 0}
+          >
+            {procesando ? (
+              <>
+                <Spinner className="w-4 h-4" /> Creando cuentas…
+              </>
+            ) : listos > 0 ? (
+              `Crear ${listos} ${listos === 1 ? 'cuenta' : 'cuentas'} y matricular`
+            ) : (
+              'Crear cuentas y matricular'
+            )}
+          </Button>
+        </div>
+      </div>
+    </section>
   )
 }

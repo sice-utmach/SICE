@@ -6,7 +6,11 @@ import StepEstudiantes from './StepEstudiantes.jsx'
 import StepGrupos from './StepGrupos.jsx'
 import IndicadorPasos from '../../../components/shared/IndicadorPasos.jsx'
 
-const PASOS = ['Paralelo', 'Estudiantes', 'Grupos']
+const PASOS = [
+  { nombre: 'Paralelo', detalle: 'Materia, periodo y código' },
+  { nombre: 'Estudiantes', detalle: 'Importar desde Excel o CSV' },
+  { nombre: 'Grupos', detalle: 'Integrantes, roles y temas' }
+]
 const CLAVE_PASO_ADMIN = 'sice-paso-admin'
 
 export default function CrearMateriaParalelo() {
@@ -71,15 +75,17 @@ export default function CrearMateriaParalelo() {
     guardarPaso(Math.max(pasoActual - 1, 0))
   }
 
+  const paraleloActual = paralelos.find(
+    p => (p.id ?? p.paraleloId) === paraleloId
+  )
+
   return (
-    <div>
-      <div className="mb-7">
-        <p className="text-xs font-semibold text-sice-green dark:text-emerald-300 mb-1.5">
-          Función de administración
-        </p>
-        <h2>Crear materia-paralelo</h2>
-        <p className="text-sm text-ink-soft mt-1">
-          Configura el paralelo, sus estudiantes y grupos.
+    <div className="max-w-4xl">
+      <div className="mb-6">
+        <h2 className="text-[1.75rem]">Preparar el paralelo</h2>
+        <p className="mt-1 text-sm text-ink-soft">
+          Crea o elige la materia-paralelo, importa a sus estudiantes y arma
+          los grupos.
         </p>
       </div>
 
@@ -89,6 +95,31 @@ export default function CrearMateriaParalelo() {
         puedeNavegar={indice => indice === 0 || Boolean(paraleloId)}
         onSeleccionar={irAlPaso}
       />
+
+      {pasoActual > 0 && paraleloActual && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-sm border-l-[3px] border-gold bg-gold-soft/50 px-4 py-2.5 dark:bg-blue-500/10">
+          <p className="text-sm text-ink-mid">
+            Configurando{' '}
+            <strong className="font-semibold text-ink">
+              {paraleloActual.etiqueta ??
+                `${paraleloActual.materiaNombre}, paralelo ${paraleloActual.codigo}`}
+            </strong>
+            {!paraleloActual.etiqueta && paraleloActual.periodoNombre && (
+              <span className="text-ink-soft">
+                {' '}
+                ({paraleloActual.periodoNombre})
+              </span>
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => irAlPaso(0)}
+            className="rounded-sm text-xs font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300"
+          >
+            Cambiar paralelo
+          </button>
+        </div>
+      )}
 
       {pasoActual === 0 && (
         <StepParalelo
@@ -101,8 +132,6 @@ export default function CrearMateriaParalelo() {
       {pasoActual === 1 && (
         <StepEstudiantes
           paraleloId={paraleloId}
-          paralelos={paralelos}
-          onParaleloSeleccionado={actualizarParalelo}
           onAvanzar={avanzar}
           onRetroceder={retroceder}
         />
@@ -113,7 +142,6 @@ export default function CrearMateriaParalelo() {
           paralelos={paralelos}
           hemisemestres={hemisemestres}
           hemisemestreActivo={hemisemestreActivo}
-          onParaleloSeleccionado={actualizarParalelo}
           onRetroceder={retroceder}
         />
       )}

@@ -16,18 +16,22 @@ import {
 } from '../../../lib/data.js'
 import {
   Aviso,
-  Badge,
   Button,
   Campo,
   Input,
-  Panel,
+  Interruptor,
+  MenuAcciones,
   Spinner,
   Textarea
 } from '../../../components/ui/index.jsx'
 import { notificar } from '../../../lib/notifications.js'
 import AddIcon from '@mui/icons-material/Add'
-import DeleteIcon from '@mui/icons-material/Delete'
-import EditIcon from '@mui/icons-material/Edit'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import CloseIcon from '@mui/icons-material/Close'
+import HistoryIcon from '@mui/icons-material/History'
+import LockIcon from '@mui/icons-material/Lock'
+import UndoIcon from '@mui/icons-material/Undo'
+import VisibilityIcon from '@mui/icons-material/VisibilityOutlined'
 
 const TIPOS = [
   {
@@ -54,6 +58,13 @@ const TIPOS = [
 
 const NOMBRE_TIPO = Object.fromEntries(TIPOS.map(tipo => [tipo.id, tipo.nombre]))
 
+const TITULO_EDITOR = {
+  CALIF_EXPOSITOR: 'Rúbrica docente del expositor',
+  CALIF_EVALUADOR: 'Rúbrica docente del evaluador',
+  COEVAL_EXPOSITOR: 'Coevaluación del expositor',
+  COEVAL_EVALUADOR: 'Coevaluación del evaluador'
+}
+
 const COLUMNA_RUBRICA_POR_TIPO = {
   CALIF_EXPOSITOR: 'rubrica_calif_expositor_id',
   CALIF_EVALUADOR: 'rubrica_calif_evaluador_id',
@@ -63,6 +74,7 @@ const COLUMNA_RUBRICA_POR_TIPO = {
 
 const PONDERACIONES_INICIALES = {
   usa_coevaluacion: true,
+  usa_evaluador: true,
   peso_docente_expositor: 70,
   peso_coevaluacion_expositor: 30,
   peso_docente_evaluador: 70,
@@ -195,7 +207,65 @@ function validarBorrador(borrador) {
   return ''
 }
 
-function EditorRubrica({ rubrica, esPropia, onCancelar, onGuardada }) {
+// Puntaje máximo de un criterio: su mejor opción.
+function maximoCriterio(criterio) {
+  const puntos = criterio.rubrica_opciones
+    .map(opcion => Number(opcion.puntos))
+    .filter(Number.isFinite)
+  return puntos.length ? Math.max(...puntos) : 0
+}
+
+function maximoCategoria(categoria) {
+  return categoria.rubrica_criterios.reduce(
+    (total, criterio) => total + maximoCriterio(criterio),
+    0
+  )
+}
+
+function contarCriterios(rubrica) {
+  return rubrica.rubrica_categorias.reduce(
+    (total, categoria) => total + categoria.rubrica_criterios.length,
+    0
+  )
+}
+
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
+
+// Botón de icono para quitar elementos del borrador: discreto hasta el hover.
+function BotonQuitar({ etiqueta, onClick, className = '' }) {
+  return (
+    <button
+      type="button"
+      aria-label={etiqueta}
+      title={etiqueta}
+      onClick={onClick}
+      className={`inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-sm text-ink-soft transition-colors hover:bg-sice-red-soft hover:text-sice-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sice-red/40 dark:hover:bg-red-500/10 dark:hover:text-red-300 ${className}`}
+    >
+      <CloseIcon style={{ width: '1rem', height: '1rem' }} />
+    </button>
+  )
+}
+
+function BotonAgregar({ children, onClick, className = '' }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300 ${className}`}
+    >
+      <AddIcon style={{ width: '0.95rem', height: '0.95rem' }} />
+      {children}
+    </button>
+  )
+}
+
+function EditorRubrica({
+  rubrica,
+  esPropia,
+  siguienteVersion,
+  onCancelar,
+  onGuardada
+}) {
   const [borrador, setBorrador] = useState(() => copiarRubrica(rubrica))
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
@@ -208,6 +278,10 @@ function EditorRubrica({ rubrica, esPropia, onCancelar, onGuardada }) {
     () => esPropia && soloCambianTextos(rubrica, borrador),
     [esPropia, rubrica, borrador]
   )
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [])
 
   function actualizarCategoria(indice, cambios) {
     setBorrador(actual => ({
@@ -299,7 +373,7 @@ function EditorRubrica({ rubrica, esPropia, onCancelar, onGuardada }) {
     try {
       if (correccionTextos) {
         await editarTextosRubrica(rubrica.id, borrador)
-        notificar.exito('Se corrigieron los textos de la rúbrica.')
+        notificar.exito('Textos de la rúbrica corregidos.')
       } else {
         await guardarRubrica({
           tipo: borrador.tipo,
@@ -307,9 +381,7 @@ function EditorRubrica({ rubrica, esPropia, onCancelar, onGuardada }) {
           notaEspecial: borrador.nota_especial,
           categorias: borrador.rubrica_categorias
         })
-        notificar.exito(
-          'Se creó una nueva versión. Se usará en los hemisemestres que aún no tienen la configuración aplicada.'
-        )
+        notificar.exito(`Versión ${siguienteVersion} guardada y activa.`)
       }
       await onGuardada()
     } catch (e) {
@@ -320,15 +392,13 @@ function EditorRubrica({ rubrica, esPropia, onCancelar, onGuardada }) {
     }
   }
 
-  function limpiarBorrador() {
+  function empezarDesdeCero() {
     if (
       !window.confirm(
-        '¿Limpiar el nombre, la nota especial y todos los criterios del borrador? Las versiones guardadas y sus notas no se modificarán.'
+        '¿Vaciar el borrador? Se borran el nombre, la nota especial y todas las categorías de este borrador. Las versiones guardadas y sus notas no cambian.'
       )
-    ) {
+    )
       return
-    }
-
     setBorrador(actual => ({
       ...actual,
       nombre: '',
@@ -338,57 +408,53 @@ function EditorRubrica({ rubrica, esPropia, onCancelar, onGuardada }) {
     setError('')
   }
 
+  const entrada =
+    'w-full rounded-sm border border-ink/20 bg-white px-3 py-2 text-sm text-ink transition focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/15 dark:border-white/20 dark:bg-slate-800 dark:text-slate-100'
+
   return (
-    <Panel>
-      <form onSubmit={guardar} className="space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-xl">{rubrica.nombre}</h2>
-            <p className="text-sm text-ink-soft mt-1">
-              {esPropia
-                ? 'Corregir solo textos (nombres, etiquetas u observaciones) actualiza esta misma versión. Cambiar puntos, criterios u opciones crea una versión nueva, que solo usarán los hemisemestres que aún no tienen la configuración aplicada.'
-                : 'Se creará tu propia versión a partir de la plantilla. Solo la usarán los hemisemestres que aún no tienen la configuración aplicada.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="text-sice-red dark:border-red-300/30 dark:text-red-300 dark:hover:border-red-300/50 dark:hover:bg-red-400/10"
-              onClick={limpiarBorrador}
-            >
-              Limpiar borrador
-            </Button>
-            <Badge variant={correccionTextos ? 'ok' : 'info'}>
-              {correccionTextos ? 'Corrección de textos' : 'Nueva versión'}
-            </Badge>
-          </div>
-        </div>
+    <form onSubmit={guardar} className="max-w-4xl">
+      <button
+        type="button"
+        onClick={onCancelar}
+        className="mb-4 inline-flex items-center gap-1 rounded-sm text-sm font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300"
+      >
+        <ArrowBackIcon style={{ width: '1rem', height: '1rem' }} />
+        Volver a rúbricas
+      </button>
 
-        {error && <Aviso variant="red">{error}</Aviso>}
+      <div className="mb-5">
+        <h2 className="text-[1.75rem]">
+          {TITULO_EDITOR[rubrica.tipo]}
+        </h2>
+        <p className="mt-1 max-w-prose text-sm text-ink-mid">
+          {esPropia
+            ? `Si solo corriges textos, se actualiza la versión ${rubrica.version}. Si cambias puntos, criterios u opciones, se guarda como versión ${siguienteVersion}.`
+            : 'Se guarda como tu propia versión, a partir de la plantilla compartida.'}{' '}
+          Los hemisemestres que ya tienen calificaciones conservan su rúbrica.
+        </p>
+      </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <Campo label="Nombre de la rúbrica">
-            <Input
-              value={borrador.nombre}
-              onChange={e =>
-                setBorrador(actual => ({ ...actual, nombre: e.target.value }))
-              }
-              maxLength={120}
-              required
-            />
-          </Campo>
-          <Campo
-            label="Puntaje máximo"
-            hint="La nota se calcula como porcentaje de este máximo."
-          >
-            <div className="rounded-sm border border-ink/15 bg-surface px-3 py-2.5 text-sm font-bold dark:border-white/10">
-              {Number.isFinite(maximo) ? maximo : 0} pts
-            </div>
-          </Campo>
-        </div>
+      {error && (
+        <Aviso variant="red" dismissible>
+          {error}
+        </Aviso>
+      )}
 
-        <Campo label="Nota especial (opcional)">
+      <div className="mb-4 grid gap-4 rounded-DEFAULT border border-black/[0.11] bg-white p-5 shadow-card dark:border-white/10 sm:p-6">
+        <Campo label="Nombre de la rúbrica">
+          <Input
+            value={borrador.nombre}
+            onChange={e =>
+              setBorrador(actual => ({ ...actual, nombre: e.target.value }))
+            }
+            maxLength={120}
+            required
+          />
+        </Campo>
+        <Campo
+          label="Nota especial (opcional)"
+          hint="Se muestra a quien califica, encima de los criterios."
+        >
           <Textarea
             value={borrador.nota_especial}
             onChange={e =>
@@ -401,151 +467,136 @@ function EditorRubrica({ rubrica, esPropia, onCancelar, onGuardada }) {
             maxLength={1000}
           />
         </Campo>
+      </div>
 
-        <div className="space-y-4">
-          {borrador.rubrica_categorias.map((categoria, indiceCategoria) => (
-            <section
-              key={categoria.id}
-              className="rounded-sm border border-ink/15 p-4 md:p-5 dark:border-white/10"
-            >
-              <div className="flex items-start gap-2">
-                <Campo
-                  label={`Categoría ${indiceCategoria + 1}`}
-                  className="flex-1"
-                >
-                  <Input
-                    value={categoria.nombre}
-                    onChange={e =>
-                      actualizarCategoria(indiceCategoria, {
-                        nombre: e.target.value
-                      })
-                    }
-                    maxLength={120}
-                    required
-                  />
-                </Campo>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="mt-5 text-sice-red dark:text-red-300 dark:hover:bg-white/10 dark:hover:text-red-200"
-                  aria-label={`Eliminar ${categoria.nombre}`}
-                  onClick={() =>
-                    setBorrador(actual => ({
-                      ...actual,
-                      rubrica_categorias: actual.rubrica_categorias.filter(
-                        (_, i) => i !== indiceCategoria
-                      )
-                    }))
+      <ol className="space-y-4">
+        {borrador.rubrica_categorias.map((categoria, indiceCategoria) => (
+          <li
+            key={categoria.id}
+            className="rounded-DEFAULT border border-black/[0.11] bg-white shadow-card dark:border-white/10"
+          >
+            <div className="flex items-end gap-3 border-b border-black/[0.07] px-5 py-4 dark:border-white/10 sm:px-6">
+              <label className="min-w-0 flex-1">
+                <span className="mb-1 block text-xs font-semibold text-ink-soft">
+                  Categoría {indiceCategoria + 1}
+                </span>
+                <input
+                  value={categoria.nombre}
+                  onChange={e =>
+                    actualizarCategoria(indiceCategoria, {
+                      nombre: e.target.value
+                    })
                   }
-                >
-                  <DeleteIcon className="w-4 h-4" />
-                </Button>
-              </div>
+                  maxLength={120}
+                  required
+                  className={`${entrada} font-bold`}
+                />
+              </label>
+              <p className="pb-2 text-sm font-bold tabular-nums text-ink-mid">
+                {maximoCategoria(categoria)} pts
+              </p>
+              <BotonQuitar
+                etiqueta={`Quitar la categoría ${categoria.nombre}`}
+                className="mb-0.5"
+                onClick={() =>
+                  setBorrador(actual => ({
+                    ...actual,
+                    rubrica_categorias: actual.rubrica_categorias.filter(
+                      (_, i) => i !== indiceCategoria
+                    )
+                  }))
+                }
+              />
+            </div>
 
-              <div className="mt-4 space-y-4">
-                {categoria.rubrica_criterios.map((criterio, indiceCriterio) => (
-                  <div
-                    key={criterio.id}
-                    className="rounded-sm border border-black/10 bg-surface/60 p-3 md:p-4 dark:border-white/10 dark:bg-slate-700/40"
-                  >
-                    <div className="flex items-start gap-2">
-                      <div className="grid flex-1 gap-3 md:grid-cols-2">
-                        <Campo label="Criterio">
-                          <Input
-                            value={criterio.nombre}
-                            onChange={e =>
-                              actualizarCriterio(
-                                indiceCategoria,
-                                indiceCriterio,
-                                { nombre: e.target.value }
-                              )
-                            }
-                            maxLength={180}
-                            required
-                          />
-                        </Campo>
-                        <Campo label="Observación (opcional)">
-                          <Input
-                            value={criterio.observacion}
-                            onChange={e =>
-                              actualizarCriterio(
-                                indiceCategoria,
-                                indiceCriterio,
-                                { observacion: e.target.value }
-                              )
-                            }
-                            maxLength={500}
-                          />
-                        </Campo>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="mt-5 text-sice-red dark:text-red-300 dark:hover:bg-white/10 dark:hover:text-red-200"
-                        aria-label={`Eliminar ${criterio.nombre}`}
-                        onClick={() =>
-                          actualizarCategoria(indiceCategoria, {
-                            rubrica_criterios:
-                              categoria.rubrica_criterios.filter(
-                                (_, i) => i !== indiceCriterio
-                              )
+            <ol className="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
+              {categoria.rubrica_criterios.map((criterio, indiceCriterio) => (
+                <li key={criterio.id} className="px-5 py-4 sm:px-6">
+                  <div className="flex items-start gap-3">
+                    <div className="grid min-w-0 flex-1 gap-2">
+                      <input
+                        value={criterio.nombre}
+                        onChange={e =>
+                          actualizarCriterio(indiceCategoria, indiceCriterio, {
+                            nombre: e.target.value
                           })
                         }
-                      >
-                        <DeleteIcon className="w-4 h-4" />
-                      </Button>
+                        maxLength={180}
+                        required
+                        aria-label="Nombre del criterio"
+                        placeholder="Nombre del criterio"
+                        className={`${entrada} font-semibold`}
+                      />
+                      <input
+                        value={criterio.observacion}
+                        onChange={e =>
+                          actualizarCriterio(indiceCategoria, indiceCriterio, {
+                            observacion: e.target.value
+                          })
+                        }
+                        maxLength={500}
+                        aria-label="Observación del criterio (opcional)"
+                        placeholder="Observación para quien califica (opcional)"
+                        className={`${entrada} text-xs`}
+                      />
                     </div>
+                    <BotonQuitar
+                      etiqueta={`Quitar el criterio ${criterio.nombre}`}
+                      onClick={() =>
+                        actualizarCategoria(indiceCategoria, {
+                          rubrica_criterios: categoria.rubrica_criterios.filter(
+                            (_, i) => i !== indiceCriterio
+                          )
+                        })
+                      }
+                    />
+                  </div>
 
-                    <div className="mt-3 space-y-2">
+                  <div className="mt-3 sm:pl-4">
+                    <div className="mb-1 grid grid-cols-[minmax(0,1fr)_5.5rem_2rem] gap-2 text-xs font-semibold text-ink-soft">
+                      <span>Opción</span>
+                      <span>Puntos</span>
+                    </div>
+                    <div className="space-y-1.5">
                       {criterio.rubrica_opciones.map((opcion, indiceOpcion) => (
                         <div
                           key={opcion.id}
-                          className="grid grid-cols-[1fr_6rem_auto] items-end gap-2"
+                          className="grid grid-cols-[minmax(0,1fr)_5.5rem_2rem] items-center gap-2"
                         >
-                          <Campo
-                            label={indiceOpcion === 0 ? 'Opción' : undefined}
-                          >
-                            <Input
-                              value={opcion.etiqueta}
-                              onChange={e =>
-                                actualizarOpcion(
-                                  indiceCategoria,
-                                  indiceCriterio,
-                                  indiceOpcion,
-                                  { etiqueta: e.target.value }
-                                )
-                              }
-                              maxLength={160}
-                              required
-                            />
-                          </Campo>
-                          <Campo
-                            label={indiceOpcion === 0 ? 'Puntos' : undefined}
-                          >
-                            <Input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={opcion.puntos}
-                              onChange={e =>
-                                actualizarOpcion(
-                                  indiceCategoria,
-                                  indiceCriterio,
-                                  indiceOpcion,
-                                  { puntos: e.target.value }
-                                )
-                              }
-                              required
-                            />
-                          </Campo>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="mb-0.5 text-sice-red dark:text-red-300 dark:hover:bg-white/10 dark:hover:text-red-200"
-                            aria-label={`Eliminar opción ${opcion.etiqueta}`}
+                          <input
+                            value={opcion.etiqueta}
+                            onChange={e =>
+                              actualizarOpcion(
+                                indiceCategoria,
+                                indiceCriterio,
+                                indiceOpcion,
+                                { etiqueta: e.target.value }
+                              )
+                            }
+                            maxLength={160}
+                            required
+                            aria-label={`Opción ${indiceOpcion + 1} de ${criterio.nombre}`}
+                            className={entrada}
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={opcion.puntos}
+                            onChange={e =>
+                              actualizarOpcion(
+                                indiceCategoria,
+                                indiceCriterio,
+                                indiceOpcion,
+                                { puntos: e.target.value }
+                              )
+                            }
+                            required
+                            aria-label={`Puntos de ${opcion.etiqueta}`}
+                            className={`${entrada} tabular-nums`}
+                          />
+                          <BotonQuitar
+                            etiqueta={`Quitar la opción ${opcion.etiqueta}`}
                             onClick={() =>
                               actualizarCriterio(
                                 indiceCategoria,
@@ -558,145 +609,221 @@ function EditorRubrica({ rubrica, esPropia, onCancelar, onGuardada }) {
                                 }
                               )
                             }
-                          >
-                            <DeleteIcon className="w-4 h-4" />
-                          </Button>
+                          />
                         </div>
                       ))}
                     </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="mt-3 dark:hover:border-blue-300/50 dark:hover:bg-blue-400/10"
+                    <BotonAgregar
+                      className="mt-2"
                       onClick={() =>
                         agregarOpcion(indiceCategoria, indiceCriterio)
                       }
                     >
-                      <AddIcon className="w-4 h-4" /> Añadir opción
-                    </Button>
+                      Opción
+                    </BotonAgregar>
                   </div>
-                ))}
-              </div>
+                </li>
+              ))}
+            </ol>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="mt-3 dark:hover:border-blue-300/50 dark:hover:bg-blue-400/10"
-                onClick={() => agregarCriterio(indiceCategoria)}
-              >
-                <AddIcon className="w-4 h-4" /> Añadir criterio
-              </Button>
-            </section>
-          ))}
-        </div>
+            <div className="border-t border-black/[0.07] px-5 py-3 dark:border-white/10 sm:px-6">
+              <BotonAgregar onClick={() => agregarCriterio(indiceCategoria)}>
+                Criterio en {categoria.nombre || 'esta categoría'}
+              </BotonAgregar>
+            </div>
+          </li>
+        ))}
+      </ol>
 
-        <div className="flex flex-wrap gap-2">
+      <button
+        type="button"
+        onClick={() =>
+          setBorrador(actual => ({
+            ...actual,
+            rubrica_categorias: [...actual.rubrica_categorias, crearCategoria()]
+          }))
+        }
+        className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-DEFAULT border-2 border-dashed border-black/15 py-4 text-sm font-semibold text-ink-mid transition-colors hover:border-gold/60 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:border-white/15"
+      >
+        <AddIcon style={{ width: '1.1rem', height: '1.1rem' }} />
+        Añadir categoría
+      </button>
+
+      <button
+        type="button"
+        onClick={empezarDesdeCero}
+        className="mt-4 rounded-sm text-xs font-semibold text-ink-soft hover:text-sice-red hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sice-red/40"
+      >
+        Vaciar el borrador y empezar desde cero
+      </button>
+
+      {/* Barra de guardado */}
+      <div className="sticky bottom-3 z-20 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-DEFAULT bg-sidebar px-5 py-3 text-white shadow-md dark:bg-[#1e3a5f]">
+        <p className="text-sm">
+          <span className="font-bold tabular-nums">
+            {Number.isFinite(maximo) ? maximo : 0} pts
+          </span>{' '}
+          <span className="text-white/70">
+            máximo.{' '}
+            {correccionTextos
+              ? `Corrige la versión ${rubrica.version}.`
+              : `Se guardará como versión ${siguienteVersion}.`}
+          </span>
+        </p>
+        <div className="flex items-center gap-2">
           <Button
             type="button"
-            variant="outline"
-            className="dark:hover:border-blue-300/50 dark:hover:bg-blue-400/10"
-            onClick={() =>
-              setBorrador(actual => ({
-                ...actual,
-                rubrica_categorias: [
-                  ...actual.rubrica_categorias,
-                  crearCategoria()
-                ]
-              }))
-            }
+            size="sm"
+            variant="custom"
+            className="border border-white/20 text-white/85 hover:bg-white/10 hover:text-white"
+            onClick={onCancelar}
+            disabled={guardando}
           >
-            <AddIcon className="w-4 h-4" /> Añadir categoría
+            Cancelar
           </Button>
-          <div className="ml-auto flex gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              className="dark:hover:bg-white/10 dark:hover:text-white"
-              onClick={onCancelar}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={guardando}>
-              {guardando ? (
-                <>
-                  <Spinner className="w-4 h-4" /> Guardando…
-                </>
-              ) : (
-                correccionTextos ? 'Guardar corrección' : 'Guardar nueva versión'
-              )}
-            </Button>
-          </div>
+          <Button type="submit" size="sm" disabled={guardando}>
+            {guardando ? (
+              <>
+                <Spinner className="w-4 h-4" /> Guardando…
+              </>
+            ) : correccionTextos ? (
+              'Guardar corrección'
+            ) : (
+              `Guardar versión ${siguienteVersion}`
+            )}
+          </Button>
         </div>
-      </form>
-    </Panel>
+      </div>
+    </form>
   )
 }
 
 function VistaRubrica({ rubrica }) {
   return (
-    <div className="mt-3 space-y-3 rounded-sm border border-black/10 bg-surface/60 p-3 dark:border-white/10 dark:bg-slate-700/40">
+    <div className="space-y-4">
+      {rubrica.nota_especial && (
+        <p className="text-xs italic text-ink-mid">{rubrica.nota_especial}</p>
+      )}
       {rubrica.rubrica_categorias.map(categoria => (
         <section key={categoria.id}>
-          <h4 className="text-sm font-bold">{categoria.nombre}</h4>
-          <div className="mt-2 space-y-2">
+          <h5 className="mb-1.5 flex justify-between gap-3 text-sm font-bold">
+            <span>{categoria.nombre}</span>
+            <span className="tabular-nums text-ink-soft">
+              {maximoCategoria(categoria)} pts
+            </span>
+          </h5>
+          <ul className="divide-y divide-black/[0.06] rounded-sm border border-black/[0.08] bg-white dark:divide-white/[0.07] dark:border-white/10">
             {categoria.rubrica_criterios.map(criterio => (
-              <div
-                key={criterio.id}
-                className="rounded-sm border border-black/10 bg-white p-3 dark:border-white/10 dark:bg-slate-800"
-              >
+              <li key={criterio.id} className="px-3 py-2.5">
                 <p className="text-sm font-semibold">{criterio.nombre}</p>
                 {criterio.observacion && (
-                  <p className="mt-1 text-xs text-ink-soft">
+                  <p className="mt-0.5 text-xs text-ink-soft">
                     {criterio.observacion}
                   </p>
                 )}
-                <ul className="mt-2 space-y-1">
+                <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
                   {criterio.rubrica_opciones.map(opcion => (
-                    <li
-                      key={opcion.id}
-                      className="flex justify-between gap-3 text-xs"
-                    >
-                      <span>{opcion.etiqueta}</span>
-                      <span className="font-semibold whitespace-nowrap">
+                    <li key={opcion.id} className="text-xs text-ink-mid">
+                      {opcion.etiqueta}{' '}
+                      <span className="font-semibold tabular-nums text-ink">
                         {opcion.puntos} pts
                       </span>
                     </li>
                   ))}
                 </ul>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       ))}
     </div>
   )
 }
 
-function fechaVersion(creadoEn) {
-  if (!creadoEn) return 'Fecha no disponible'
+function fechaCorta(fecha) {
+  if (!fecha) return 'fecha no disponible'
   return new Intl.DateTimeFormat('es', {
-    dateStyle: 'medium'
-  }).format(new Date(creadoEn))
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  }).format(new Date(fecha))
+}
+
+// Barra que muestra cómo se reparte la nota de un rol.
+function BarraReparto({ docente, coevaluacion }) {
+  return (
+    <div
+      className="flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10"
+      aria-hidden="true"
+    >
+      <div
+        className="h-full bg-gold transition-[width] duration-300 motion-reduce:transition-none"
+        style={{ width: `${docente}%` }}
+      />
+      <div
+        className="h-full bg-sice-green transition-[width] duration-300 motion-reduce:transition-none"
+        style={{ width: `${coevaluacion}%` }}
+      />
+    </div>
+  )
+}
+
+const ROLES = [
+  {
+    id: 'expositor',
+    titulo: 'Expositor',
+    descripcion: 'Quien presenta el tema del grupo.',
+    campoDocente: 'peso_docente_expositor',
+    campoCoevaluacion: 'peso_coevaluacion_expositor',
+    tipoDocente: 'CALIF_EXPOSITOR',
+    tipoCoevaluacion: 'COEVAL_EXPOSITOR'
+  },
+  {
+    id: 'evaluador',
+    titulo: 'Evaluador',
+    descripcion: 'Quien prepara y aplica el cuestionario del grupo.',
+    campoDocente: 'peso_docente_evaluador',
+    campoCoevaluacion: 'peso_coevaluacion_evaluador',
+    tipoDocente: 'CALIF_EVALUADOR',
+    tipoCoevaluacion: 'COEVAL_EVALUADOR'
+  }
+]
+
+const CAMPOS_CONFIGURACION = [
+  'usa_coevaluacion',
+  'usa_evaluador',
+  'peso_docente_expositor',
+  'peso_coevaluacion_expositor',
+  'peso_docente_evaluador',
+  'peso_coevaluacion_evaluador'
+]
+
+function mismaConfiguracion(a, b) {
+  if (!a || !b) return true
+  return CAMPOS_CONFIGURACION.every(campo =>
+    campo.startsWith('usa_')
+      ? (a[campo] !== false) === (b[campo] !== false)
+      : Number(a[campo]) === Number(b[campo])
+  )
 }
 
 export default function Rubricas() {
   const { perfil } = useAuth()
   const [rubricas, setRubricas] = useState([])
   const [ponderaciones, setPonderaciones] = useState(PONDERACIONES_INICIALES)
+  const [configuracionGuardada, setConfiguracionGuardada] = useState(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [errorPonderaciones, setErrorPonderaciones] = useState('')
   const [guardandoPonderaciones, setGuardandoPonderaciones] = useState(false)
   const [rubricaEditor, setRubricaEditor] = useState(null)
-  const [historialesAbiertos, setHistorialesAbiertos] = useState({})
+  // { tipo, modo: 'vista' | 'historial' | 'deshabilitar' }
+  const [desplegado, setDesplegado] = useState(null)
   const [versionAbierta, setVersionAbierta] = useState(null)
-  const [confirmacionDeshabilitar, setConfirmacionDeshabilitar] = useState(null)
   const [accionandoId, setAccionandoId] = useState(null)
   const [hemisemestres, setHemisemestres] = useState([])
   const [aplicandoId, setAplicandoId] = useState(null)
-  const [usaEvaluadorGuardado, setUsaEvaluadorGuardado] = useState(true)
+  const [confirmandoAplicar, setConfirmandoAplicar] = useState(null)
 
   useEffect(() => {
     if (!perfil?.id) return
@@ -714,7 +841,7 @@ export default function Rubricas() {
       ])
       setRubricas(resultado)
       setPonderaciones(config)
-      setUsaEvaluadorGuardado(config.usa_evaluador !== false)
+      setConfiguracionGuardada(config)
       setHemisemestres(estados)
     } catch (e) {
       setError(e.message)
@@ -724,8 +851,14 @@ export default function Rubricas() {
     }
   }
 
-  async function guardarPonderaciones(evento) {
-    evento.preventDefault()
+  const usaEvaluadorGuardado = configuracionGuardada?.usa_evaluador !== false
+  const hayCambiosConfiguracion = !mismaConfiguracion(
+    ponderaciones,
+    configuracionGuardada
+  )
+  const errorValidacionPonderaciones = validarPonderaciones(ponderaciones)
+
+  async function guardarPonderaciones() {
     setErrorPonderaciones('')
     const mensaje = validarPonderaciones(ponderaciones)
     if (mensaje) {
@@ -734,9 +867,9 @@ export default function Rubricas() {
     }
     if (
       usaEvaluadorGuardado &&
-      !ponderaciones.usa_evaluador &&
+      ponderaciones.usa_evaluador === false &&
       !window.confirm(
-        'Sin el rol evaluador, los estudiantes que hoy son evaluadores en hemisemestres sin evaluaciones pasarán a ser expositores. Los hemisemestres ya aplicados no cambian. ¿Continuar?'
+        'Sin el rol evaluador, quienes hoy son evaluadores en hemisemestres sin calificaciones pasarán a ser expositores. Los hemisemestres ya fijos no cambian. ¿Continuar?'
       )
     )
       return
@@ -746,11 +879,11 @@ export default function Rubricas() {
       const { configuracion, hemisemestresActualizados } =
         await guardarConfiguracionNotasProfesor(perfil.id, ponderaciones)
       setPonderaciones(configuracion)
-      setUsaEvaluadorGuardado(configuracion.usa_evaluador !== false)
+      setConfiguracionGuardada(configuracion)
       notificar.exito(
         hemisemestresActualizados > 0
-          ? `Configuración guardada. Se aplicó a ${hemisemestresActualizados} hemisemestre(s) sin evaluaciones.`
-          : 'Configuración guardada. Se usará en los próximos hemisemestres; los que ya tienen la configuración aplicada no cambian.'
+          ? `Configuración guardada. Se aplicó a ${plural(hemisemestresActualizados, 'hemisemestre', 'hemisemestres')} sin calificaciones.`
+          : 'Configuración guardada. Se usará en los próximos hemisemestres.'
       )
       setHemisemestres(await obtenerHemisemestresConfiguracion(perfil.id))
     } catch (e) {
@@ -798,17 +931,12 @@ export default function Rubricas() {
   }
 
   async function aplicarHemisemestre(hemisemestre) {
-    if (
-      !window.confirm(
-        `¿Aplicar la configuración a ${hemisemestre.hemisemestreNombre} de ${hemisemestre.paraleloEtiqueta}? Sus rúbricas, ponderaciones, coevaluación y uso del rol evaluador quedarán fijos y ya no cambiarán aunque edites tus rúbricas.`
-      )
-    )
-      return
     setAplicandoId(hemisemestre.hemisemestreId)
     setError('')
     try {
       await aplicarConfiguracionHemisemestre(hemisemestre.hemisemestreId)
-      notificar.exito('Configuración aplicada. Ya no cambiará.')
+      notificar.exito(`${hemisemestre.hemisemestreNombre} quedó fijo.`)
+      setConfirmandoAplicar(null)
       setHemisemestres(await obtenerHemisemestresConfiguracion(perfil.id))
     } catch (e) {
       setError(e.message)
@@ -818,7 +946,6 @@ export default function Rubricas() {
     }
   }
 
-  const errorValidacionPonderaciones = validarPonderaciones(ponderaciones)
   const rubricasPorId = new Map(rubricas.map(rubrica => [rubrica.id, rubrica]))
 
   async function cambiarEstado(rubrica, activar) {
@@ -827,19 +954,14 @@ export default function Rubricas() {
     try {
       if (activar) {
         await activarRubrica(rubrica.id)
-        notificar.exito(`Se reactivó la versión ${rubrica.version}.`)
+        notificar.exito(`Versión ${rubrica.version} activa de nuevo.`)
       } else {
         await deshabilitarRubrica(rubrica.id)
-        notificar.exito(
-          'Rúbrica deshabilitada. Las evaluaciones nuevas usarán la plantilla compartida.'
-        )
+        notificar.exito('Tu versión quedó deshabilitada. Se usará la plantilla compartida.')
       }
-      setConfirmacionDeshabilitar(null)
+      setDesplegado(null)
       setVersionAbierta(null)
       await cargar()
-      notificar.info(
-        'El cambio solo afecta a los hemisemestres que aún no tienen la configuración aplicada.'
-      )
     } catch (e) {
       setError(e.message)
       notificar.error(e)
@@ -848,475 +970,596 @@ export default function Rubricas() {
     }
   }
 
-  // Solo se muestran las rúbricas que la configuración usa.
-  const tarjetas = TIPOS.filter(
-    tipo =>
-      (ponderaciones.usa_coevaluacion || !tipo.id.startsWith('COEVAL_')) &&
-      (ponderaciones.usa_evaluador !== false || !tipo.id.endsWith('_EVALUADOR'))
-  ).map(tipo => {
-    const propias = rubricas
+  function datosTipo(tipoId) {
+    const tipo = TIPOS.find(t => t.id === tipoId)
+    const versiones = rubricas
       .filter(
-        rubrica =>
-          rubrica.tipo === tipo.id && rubrica.profesor_id === perfil?.id
+        rubrica => rubrica.tipo === tipoId && rubrica.profesor_id === perfil?.id
       )
       .sort((a, b) => b.version - a.version)
     const globales = rubricas.filter(
-      rubrica => rubrica.tipo === tipo.id && rubrica.profesor_id === null
+      rubrica => rubrica.tipo === tipoId && rubrica.profesor_id === null
     )
-    const propia = propias.find(rubrica => rubrica.activa)
+    const propia = versiones.find(rubrica => rubrica.activa)
     const efectiva = propia ?? globales.find(rubrica => rubrica.activa)
-    return { ...tipo, efectiva, propia, versiones: propias }
-  })
+    const siguienteVersion = (versiones[0]?.version ?? 0) + 1
+    return { ...tipo, efectiva, propia, versiones, siguienteVersion }
+  }
+
+  if (rubricaEditor) {
+    const datos = datosTipo(rubricaEditor.tipo)
+    return (
+      <EditorRubrica
+        key={`${rubricaEditor.tipo}-${rubricaEditor.id}`}
+        rubrica={rubricaEditor}
+        esPropia={rubricaEditor.profesor_id === perfil?.id}
+        siguienteVersion={datos.siguienteVersion}
+        onCancelar={() => setRubricaEditor(null)}
+        onGuardada={async () => {
+          setRubricaEditor(null)
+          await cargar()
+        }}
+      />
+    )
+  }
+
+  const rolesVisibles = ROLES.filter(
+    rol => rol.id !== 'evaluador' || ponderaciones.usa_evaluador !== false
+  )
+  const usaCoevaluacion = Boolean(ponderaciones.usa_coevaluacion)
+  const bloqueado = cargando || guardandoPonderaciones
+
+  function filaRubrica({ tipoId, peso, fuente }) {
+    const datos = datosTipo(tipoId)
+    const abierto = desplegado?.tipo === tipoId ? desplegado.modo : null
+    const alternar = modo =>
+      setDesplegado(actual =>
+        actual?.tipo === tipoId && actual.modo === modo
+          ? null
+          : { tipo: tipoId, modo }
+      )
+
+    const acciones = [
+      datos.efectiva && {
+        label: abierto === 'vista' ? 'Ocultar criterios' : 'Ver criterios',
+        icon: <VisibilityIcon />,
+        onClick: () => alternar('vista')
+      },
+      datos.versiones.length > 0 && {
+        label: `Historial de versiones (${datos.versiones.length})`,
+        icon: <HistoryIcon />,
+        onClick: () => alternar('historial')
+      },
+      datos.propia && {
+        label: 'Volver a la plantilla',
+        descripcion: 'Deshabilita tu versión. No se borra ni cambia ninguna nota.',
+        icon: <UndoIcon />,
+        peligro: true,
+        onClick: () => alternar('deshabilitar')
+      }
+    ].filter(Boolean)
+
+    return (
+      <li key={tipoId}>
+        <div className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-start gap-x-4 gap-y-3 px-5 py-4 sm:grid-cols-[3.25rem_minmax(0,1fr)_auto] sm:items-center sm:px-6">
+          <p
+            className={`font-display text-xl font-extrabold tabular-nums ${
+              fuente === 'docente'
+                ? 'text-gold dark:text-blue-300'
+                : 'text-sice-green dark:text-emerald-400'
+            }`}
+          >
+            {peso}%
+          </p>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-ink">
+              {fuente === 'docente' ? 'Calificación docente' : 'Coevaluación'}
+              <span className="font-normal text-ink-soft">
+                {' '}
+                ({datos.descripcion.toLowerCase()})
+              </span>
+            </p>
+            {datos.efectiva ? (
+              <p className="mt-0.5 text-sm text-ink-mid">
+                {datos.efectiva.nombre}
+                <span className="text-ink-soft">
+                  {', '}
+                  {plural(contarCriterios(datos.efectiva), 'criterio', 'criterios')},{' '}
+                  {puntajeMaximo(datos.efectiva)} pts
+                </span>
+              </p>
+            ) : (
+              <p className="mt-0.5 text-sm text-sice-red">
+                No hay una rúbrica activa para este tipo.
+              </p>
+            )}
+            <p className="mt-0.5 text-xs text-ink-soft">
+              {datos.propia
+                ? `Tu versión ${datos.propia.version}, desde el ${fechaCorta(datos.propia.creado_en)}`
+                : datos.versiones.length > 0
+                  ? 'Plantilla compartida (tus versiones están deshabilitadas)'
+                  : 'Plantilla compartida'}
+            </p>
+          </div>
+          <div className="col-start-2 flex items-center gap-1 sm:col-start-3">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setRubricaEditor(datos.efectiva)}
+              disabled={!datos.efectiva}
+            >
+              {datos.propia ? 'Editar' : 'Personalizar'}
+            </Button>
+            {acciones.length > 0 && (
+              <MenuAcciones
+                etiqueta={`Más acciones de ${datos.nombre}`}
+                items={acciones}
+              />
+            )}
+          </div>
+        </div>
+
+        {abierto === 'vista' && datos.efectiva && (
+          <div className="border-t border-black/[0.06] bg-surface/70 px-5 py-4 dark:border-white/[0.07] dark:bg-white/[0.02] sm:px-6">
+            <VistaRubrica rubrica={datos.efectiva} />
+          </div>
+        )}
+
+        {abierto === 'deshabilitar' && datos.propia && (
+          <div className="border-t border-sice-red/20 bg-sice-red-soft px-5 py-4 sm:px-6">
+            <p className="text-sm font-semibold text-sice-red dark:text-red-200">
+              ¿Volver a la plantilla compartida?
+            </p>
+            <p className="mt-1 text-sm text-ink-mid">
+              Los hemisemestres sin calificaciones usarán la plantilla. Tu
+              versión {datos.propia.version} se conserva y puedes reactivarla
+              desde el historial.
+            </p>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setDesplegado(null)}>
+                Cancelar
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={accionandoId === datos.propia.id}
+                onClick={() => cambiarEstado(datos.propia, false)}
+              >
+                {accionandoId === datos.propia.id
+                  ? 'Cambiando…'
+                  : 'Usar la plantilla'}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {abierto === 'historial' && (
+          <div className="border-t border-black/[0.06] bg-surface/70 px-5 py-4 dark:border-white/[0.07] dark:bg-white/[0.02] sm:px-6">
+            <ol className="space-y-2">
+              {datos.versiones.map(version => (
+                <li
+                  key={version.id}
+                  className="rounded-sm border border-black/[0.08] bg-white dark:border-white/10"
+                >
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold">
+                        Versión {version.version}
+                        {version.activa && (
+                          <span className="ml-2 text-xs font-semibold text-sice-green dark:text-emerald-400">
+                            En uso
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-ink-soft">
+                        {fechaCorta(version.creado_en)}, {version.nombre}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVersionAbierta(actual =>
+                          actual === version.id ? null : version.id
+                        )
+                      }
+                      aria-expanded={versionAbierta === version.id}
+                      className="rounded-sm text-xs font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300"
+                    >
+                      {versionAbierta === version.id
+                        ? 'Ocultar criterios'
+                        : 'Ver criterios'}
+                    </button>
+                    {!version.activa && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(accionandoId)}
+                        onClick={() => cambiarEstado(version, true)}
+                      >
+                        {accionandoId === version.id
+                          ? 'Activando…'
+                          : 'Usar esta versión'}
+                      </Button>
+                    )}
+                  </div>
+                  {versionAbierta === version.id && (
+                    <div className="border-t border-black/[0.06] p-3 dark:border-white/[0.07]">
+                      <VistaRubrica rubrica={version} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </li>
+    )
+  }
 
   return (
-    <div>
+    <div className="max-w-4xl">
       <div className="mb-6">
-        <p className="text-xs font-semibold text-sice-green dark:text-emerald-300 mb-1.5">
-          Gestión docente
-        </p>
-        <h1>Rúbricas</h1>
-        <p className="mt-1 text-sm text-ink-soft">
-          Edita tus rúbricas y crea nuevas versiones. Las versiones anteriores
-          y las notas asociadas se conservan y pueden consultarse o reactivarse.
+        <h2 className="text-[1.75rem]">Gestionar rúbricas</h2>
+        <p className="mt-1 max-w-prose text-sm text-ink-mid">
+          Define con qué rúbricas y en qué proporción se calcula la nota de cada
+          rol. Cada hemisemestre queda fijo con su primera calificación; los
+          cambios solo afectan a los que aún no empiezan.
         </p>
       </div>
 
-      {error && <Aviso variant="red">{error}</Aviso>}
+      {error && (
+        <Aviso variant="red" dismissible>
+          {error}
+        </Aviso>
+      )}
 
-      <Panel className="mb-5">
-        <form onSubmit={guardarPonderaciones} className="space-y-4">
-          <div>
-            <h2 className="text-lg">Coevaluación y ponderación de la nota</h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              Esta configuración, junto con tus rúbricas activas, se usa en los
-              hemisemestres que aún no tienen la configuración aplicada. Un
-              hemisemestre queda fijo cuando lo aplicas o con su primera
-              evaluación.
-            </p>
-          </div>
-          {errorPonderaciones && (
-            <Aviso variant="red">{errorPonderaciones}</Aviso>
-          )}
-          <label className="flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1 accent-sice-green w-4 h-4"
-              checked={Boolean(ponderaciones.usa_coevaluacion)}
-              onChange={evento => cambiarUsoCoevaluacion(evento.target.checked)}
-              disabled={cargando || guardandoPonderaciones}
-            />
-            <span>
-              <span className="font-semibold">Usar coevaluación</span>
-              <span className="block text-ink-soft">
-                Si la desactivas, los estudiantes no coevalúan y la nota
-                depende solo de la calificación docente (100%).
-              </span>
-            </span>
-          </label>
-          <label className="flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1 accent-sice-green w-4 h-4"
-              checked={ponderaciones.usa_evaluador !== false}
-              onChange={evento => {
-                setPonderaciones(actual => ({
-                  ...actual,
-                  usa_evaluador: evento.target.checked
-                }))
-                setErrorPonderaciones('')
-              }}
-              disabled={cargando || guardandoPonderaciones}
-            />
-            <span>
-              <span className="font-semibold">Usar rol evaluador</span>
-              <span className="block text-ink-soft">
-                Si lo desactivas, todos los integrantes de los grupos son
-                expositores y no se usan las rúbricas de evaluador.
-              </span>
-            </span>
-          </label>
-          {ponderaciones.usa_coevaluacion && (
-            <div className="grid gap-4 md:grid-cols-2">
-              {[
-                {
-                  titulo: 'Expositor',
-                  campoDocente: 'peso_docente_expositor',
-                  campoCoevaluacion: 'peso_coevaluacion_expositor'
-                },
-                {
-                  titulo: 'Evaluador',
-                  campoDocente: 'peso_docente_evaluador',
-                  campoCoevaluacion: 'peso_coevaluacion_evaluador'
+      {cargando ? (
+        <div className="flex items-center justify-center gap-2 h-64 text-sm text-ink-soft">
+          <Spinner className="w-4 h-4" /> Cargando rúbricas…
+        </div>
+      ) : (
+        <>
+          {/* Qué componentes tiene la nota */}
+          <section
+            aria-label="Componentes de la evaluación"
+            className="mb-4 grid rounded-DEFAULT border border-black/[0.11] bg-white shadow-card dark:border-white/10 sm:grid-cols-2"
+          >
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
+              <div>
+                <p className="text-sm font-semibold text-ink">Coevaluación</p>
+                <p className="text-xs text-ink-soft">
+                  {usaCoevaluacion
+                    ? 'Los compañeros califican cada exposición.'
+                    : 'Desactivada: la nota es 100% del docente.'}
+                </p>
+              </div>
+              <Interruptor
+                activo={usaCoevaluacion}
+                onChange={cambiarUsoCoevaluacion}
+                disabled={bloqueado}
+                etiqueta={
+                  usaCoevaluacion
+                    ? 'Desactivar la coevaluación'
+                    : 'Activar la coevaluación'
                 }
-              ]
-                .filter(
-                  rol =>
-                    rol.titulo !== 'Evaluador' ||
-                    ponderaciones.usa_evaluador !== false
-                )
-                .map(rol => (
-                <section
-                  key={rol.titulo}
-                  className="rounded-sm border border-black/10 p-4 dark:border-white/10"
-                >
-                  <h3 className="mb-3 text-sm font-bold">{rol.titulo}</h3>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {[
-                      {
-                        campo: rol.campoDocente,
-                        label: 'Calificación docente (%)'
-                      },
-                      {
-                        campo: rol.campoCoevaluacion,
-                        label: 'Coevaluación (%)'
-                      }
-                    ].map(({ campo, label }) => (
-                      <Campo key={campo} label={label}>
-                        <Input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="1"
-                          value={ponderaciones[campo]}
-                          onChange={evento =>
-                            actualizarPonderacion(
-                              rol.campoDocente,
-                              rol.campoCoevaluacion,
-                              campo,
-                              evento.target.value
-                            )
-                          }
-                          disabled={cargando || guardandoPonderaciones}
-                          required
-                        />
-                      </Campo>
-                    ))}
-                  </div>
-                </section>
-              ))}
+              />
             </div>
-          )}
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              disabled={
-                cargando ||
-                guardandoPonderaciones ||
-                Boolean(errorValidacionPonderaciones)
-              }
-            >
-              {guardandoPonderaciones ? 'Guardando…' : 'Guardar configuración'}
-            </Button>
-          </div>
-        </form>
-      </Panel>
+            <div className="flex items-center justify-between gap-4 border-t border-black/[0.07] px-5 py-3.5 dark:border-white/10 sm:border-l sm:border-t-0 sm:px-6">
+              <div>
+                <p className="text-sm font-semibold text-ink">Rol evaluador</p>
+                <p className="text-xs text-ink-soft">
+                  {ponderaciones.usa_evaluador !== false
+                    ? 'Un integrante por grupo aplica el cuestionario.'
+                    : 'Desactivado: todos los integrantes son expositores.'}
+                </p>
+              </div>
+              <Interruptor
+                activo={ponderaciones.usa_evaluador !== false}
+                onChange={valor => {
+                  setPonderaciones(actual => ({
+                    ...actual,
+                    usa_evaluador: valor
+                  }))
+                  setErrorPonderaciones('')
+                }}
+                disabled={bloqueado}
+                etiqueta={
+                  ponderaciones.usa_evaluador !== false
+                    ? 'Desactivar el rol evaluador'
+                    : 'Activar el rol evaluador'
+                }
+              />
+            </div>
+          </section>
 
-      <Panel className="mb-5">
-        <h2 className="text-lg">Hemisemestres</h2>
-        <p className="mt-1 text-sm text-ink-soft">
-          Mientras un hemisemestre no esté aplicado, toma tu configuración y
-          tus rúbricas activas. Al aplicarlo (o con su primera evaluación),
-          queda fijo: así todos los estudiantes se evalúan con las mismas
-          rúbricas y ponderaciones.
-        </p>
-        {hemisemestres.length === 0 ? (
-          <p className="mt-3 text-sm text-ink-soft">
-            Todavía no tienes paralelos.
-          </p>
-        ) : (
-          <div className="mt-4 space-y-3">
-            {hemisemestres.map(hemisemestre => {
-              const configuracion = hemisemestre.configuracion
-              const aplicada = Boolean(configuracion?.aplicada_en)
+          {errorPonderaciones && (
+            <Aviso variant="red" dismissible>
+              {errorPonderaciones}
+            </Aviso>
+          )}
+
+          {/* Un bloque por rol: reparto de la nota y sus rúbricas */}
+          <div className="space-y-4">
+            {rolesVisibles.map(rol => {
+              const docente = Number(ponderaciones[rol.campoDocente]) || 0
+              const coevaluacion =
+                Number(ponderaciones[rol.campoCoevaluacion]) || 0
               return (
-                <div
-                  key={hemisemestre.hemisemestreId}
-                  className="rounded-sm border border-black/10 p-3 dark:border-white/10"
+                <section
+                  key={rol.id}
+                  aria-labelledby={`rol-${rol.id}`}
+                  className="rounded-DEFAULT border border-black/[0.11] bg-white shadow-card dark:border-white/10"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold">
-                        {hemisemestre.paraleloEtiqueta} ·{' '}
-                        {hemisemestre.hemisemestreNombre}
-                      </p>
-                      <p className="text-xs text-ink-soft">
-                        {hemisemestre.periodoNombre}
-                        {configuracion &&
-                          (configuracion.usa_coevaluacion
-                            ? ` · Expositor ${configuracion.peso_docente_expositor}/${configuracion.peso_coevaluacion_expositor}%${
-                                configuracion.usa_evaluador
-                                  ? ` · Evaluador ${configuracion.peso_docente_evaluador}/${configuracion.peso_coevaluacion_evaluador}%`
-                                  : ''
-                              } (docente/coevaluación)`
-                            : ' · Sin coevaluación (docente 100%)')}
-                        {configuracion &&
-                          !configuracion.usa_evaluador &&
-                          ' · Sin rol evaluador'}
-                      </p>
+                  <div className="border-b border-black/[0.07] px-5 py-4 dark:border-white/10 sm:px-6">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                      <h3 id={`rol-${rol.id}`} className="text-lg">
+                        Nota del {rol.titulo.toLowerCase()}
+                      </h3>
+                      <p className="text-xs text-ink-soft">{rol.descripcion}</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant={aplicada ? 'ok' : 'pending'}>
-                        {aplicada
-                          ? `Aplicada · ${fechaVersion(configuracion.aplicada_en)}`
-                          : 'Editable'}
-                      </Badge>
-                      {!aplicada && configuracion && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={Boolean(aplicandoId)}
-                          onClick={() => aplicarHemisemestre(hemisemestre)}
-                        >
-                          {aplicandoId === hemisemestre.hemisemestreId
-                            ? 'Aplicando…'
-                            : 'Aplicar'}
-                        </Button>
-                      )}
-                    </div>
+                    {usaCoevaluacion && (
+                      <div className="mt-3">
+                        <BarraReparto
+                          docente={docente}
+                          coevaluacion={coevaluacion}
+                        />
+                        <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+                          {[
+                            {
+                              campo: rol.campoDocente,
+                              texto: 'docente',
+                              color: 'bg-gold'
+                            },
+                            {
+                              campo: rol.campoCoevaluacion,
+                              texto: 'coevaluación',
+                              color: 'bg-sice-green'
+                            }
+                          ].map(({ campo, texto, color }) => (
+                            <label
+                              key={campo}
+                              className="inline-flex items-center gap-2 text-ink-mid"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`h-2.5 w-2.5 rounded-full ${color}`}
+                              />
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="5"
+                                value={ponderaciones[campo]}
+                                onChange={evento =>
+                                  actualizarPonderacion(
+                                    rol.campoDocente,
+                                    rol.campoCoevaluacion,
+                                    campo,
+                                    evento.target.value
+                                  )
+                                }
+                                disabled={bloqueado}
+                                aria-label={`Porcentaje de ${texto} en la nota del ${rol.titulo.toLowerCase()}`}
+                                className="w-16 rounded-sm border border-ink/20 bg-white px-2 py-1 text-right text-sm font-semibold tabular-nums text-ink focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/15 dark:border-white/20 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                              % {texto}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  {configuracion && (
-                    <ul className="mt-2 grid gap-1 text-xs text-ink-soft sm:grid-cols-2">
-                      {TIPOS.filter(
+                  <ul className="divide-y divide-black/[0.07] dark:divide-white/10">
+                    {filaRubrica({
+                      tipoId: rol.tipoDocente,
+                      peso: usaCoevaluacion ? docente : 100,
+                      fuente: 'docente'
+                    })}
+                    {usaCoevaluacion &&
+                      filaRubrica({
+                        tipoId: rol.tipoCoevaluacion,
+                        peso: coevaluacion,
+                        fuente: 'coevaluacion'
+                      })}
+                  </ul>
+                </section>
+              )
+            })}
+          </div>
+
+          {/* Hemisemestres */}
+          <section className="mt-8">
+            <h3 className="text-lg">Hemisemestres</h3>
+            <p className="mt-1 max-w-prose text-sm text-ink-mid">
+              Los que todavía no tienen calificaciones siguen tu configuración
+              actual. Puedes fijar uno antes, para que no cambie aunque edites
+              tus rúbricas.
+            </p>
+            {hemisemestres.length === 0 ? (
+              <p className="mt-3 text-sm text-ink-soft">
+                Todavía no tienes paralelos.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-black/[0.07] rounded-DEFAULT border border-black/[0.11] bg-white shadow-card dark:divide-white/10 dark:border-white/10">
+                {hemisemestres.map(hemisemestre => {
+                  const configuracion = hemisemestre.configuracion
+                  const aplicada = Boolean(configuracion?.aplicada_en)
+                  const confirmando =
+                    confirmandoAplicar === hemisemestre.hemisemestreId
+                  const tipos = configuracion
+                    ? TIPOS.filter(
                         tipo =>
                           (configuracion.usa_coevaluacion ||
                             !tipo.id.startsWith('COEVAL_')) &&
                           (configuracion.usa_evaluador ||
                             !tipo.id.endsWith('_EVALUADOR'))
-                      ).map(tipo => {
-                        const rubricaId =
-                          configuracion[COLUMNA_RUBRICA_POR_TIPO[tipo.id]]
-                        const rubrica = rubricasPorId.get(rubricaId)
-                        return (
-                          <li key={tipo.id}>
-                            {NOMBRE_TIPO[tipo.id]}:{' '}
-                            <span className="font-semibold">
-                              {!rubricaId
-                                ? 'sin rúbrica'
-                                : !rubrica
-                                  ? 'rúbrica de otro profesor'
-                                  : rubrica.profesor_id
-                                    ? `versión ${rubrica.version}`
-                                    : 'plantilla compartida'}
-                            </span>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </Panel>
-
-      {rubricaEditor && (
-        <EditorRubrica
-          key={`${rubricaEditor.tipo}-${rubricaEditor.id}`}
-          rubrica={rubricaEditor}
-          esPropia={rubricaEditor.profesor_id === perfil?.id}
-          onCancelar={() => setRubricaEditor(null)}
-          onGuardada={async () => {
-            setRubricaEditor(null)
-            await cargar()
-          }}
-        />
-      )}
-
-      {cargando ? (
-        <div className="flex items-center justify-center gap-2 h-64 text-sm text-ink-soft">
-          <Spinner /> Cargando rúbricas…
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {tarjetas.map(tarjeta => (
-            <Panel key={tarjeta.id} className="mb-0 flex h-full flex-col">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-lg">{tarjeta.nombre}</h2>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    {tarjeta.descripcion}
-                  </p>
-                </div>
-                <Badge
-                  variant={
-                    tarjeta.propia
-                      ? 'ok'
-                      : tarjeta.versiones.length > 0
-                        ? 'pending'
-                        : 'info'
-                  }
-                >
-                  {tarjeta.propia
-                    ? `Versión ${tarjeta.propia.version} activa`
-                    : tarjeta.versiones.length > 0
-                      ? 'Deshabilitada · usa plantilla'
-                      : 'Plantilla compartida'}
-                </Badge>
-              </div>
-
-              <div className="my-2">
-                <p className="text-sm font-semibold">
-                  {tarjeta.efectiva?.nombre ?? 'No hay una rúbrica activa'}
-                </p>
-                {tarjeta.efectiva && (
-                  <p className="mt-1 text-xs text-ink-soft">
-                    {tarjeta.efectiva.rubrica_categorias.length} categorías ·{' '}
-                    {puntajeMaximo(tarjeta.efectiva)} pts máximo
-                    {tarjeta.versiones.length > 1 &&
-                      ` · ${tarjeta.versiones.length} versiones propias`}
-                  </p>
-                )}
-              </div>
-
-              <Button
-                className={`w-full ${
-                  tarjeta.propia
-                    ? 'dark:hover:border-blue-300/50 dark:hover:bg-blue-400/10'
-                    : ''
-                }`}
-                variant={tarjeta.propia ? 'outline' : 'primary'}
-                onClick={() => setRubricaEditor(tarjeta.efectiva)}
-                disabled={!tarjeta.efectiva || Boolean(rubricaEditor)}
-              >
-                {tarjeta.propia ? (
-                  <>
-                    <EditIcon className="w-4 h-4" /> Editar mi rúbrica
-                  </>
-                ) : (
-                  <>
-                    <EditIcon className="w-4 h-4" />{' '}
-                    {tarjeta.versiones.length > 0
-                      ? 'Crear nueva versión desde la plantilla'
-                      : 'Personalizar plantilla'}
-                  </>
-                )}
-              </Button>
-
-              {tarjeta.propia && (
-                <Button
-                  variant="ghost"
-                  className="mt-2 text-sice-red dark:text-red-300 dark:hover:bg-white/10 dark:hover:text-red-200"
-                  disabled={Boolean(accionandoId)}
-                  onClick={() =>
-                    setConfirmacionDeshabilitar(tarjeta.propia.id)
-                  }
-                >
-                  Deshabilitar rúbrica activa
-                </Button>
-              )}
-
-              {confirmacionDeshabilitar === tarjeta.propia?.id && (
-                <div className="mt-2 rounded-sm border border-amber-700/20 bg-sice-amber-soft p-3 text-sm text-sice-amber dark:border-amber-300/20 dark:bg-amber-950/40 dark:text-amber-200">
-                  <p>
-                    Las evaluaciones nuevas usarán la plantilla compartida. La
-                    versión y sus notas no se eliminarán.
-                  </p>
-                  <div className="mt-3 flex flex-wrap justify-end gap-2">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="dark:hover:bg-white/10 dark:hover:text-white"
-                      onClick={() => setConfirmacionDeshabilitar(null)}
+                      )
+                    : []
+                  return (
+                    <li
+                      key={hemisemestre.hemisemestreId}
+                      className="px-5 py-3.5 sm:px-6"
                     >
-                      Cancelar
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      disabled={accionandoId === tarjeta.propia.id}
-                      onClick={() => cambiarEstado(tarjeta.propia, false)}
-                    >
-                      {accionandoId === tarjeta.propia.id
-                        ? 'Deshabilitando…'
-                        : 'Confirmar'}
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {tarjeta.versiones.length > 0 && (
-                <div className="mt-3 border-t border-black/10 pt-3 dark:border-white/10">
-                  <button
-                    type="button"
-                    className="text-sm font-semibold text-gold hover:underline dark:text-gold-dim"
-                    aria-expanded={Boolean(historialesAbiertos[tarjeta.id])}
-                    onClick={() =>
-                      setHistorialesAbiertos(actual => ({
-                        ...actual,
-                        [tarjeta.id]: !actual[tarjeta.id]
-                      }))
-                    }
-                  >
-                    {historialesAbiertos[tarjeta.id]
-                      ? 'Ocultar historial'
-                      : `Ver historial (${tarjeta.versiones.length})`}
-                  </button>
-
-                  {historialesAbiertos[tarjeta.id] && (
-                    <div className="mt-3 space-y-3">
-                      {tarjeta.versiones.map(version => (
-                        <div
-                          key={version.id}
-                          className="rounded-sm border border-black/10 p-3 dark:border-white/10"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <p className="text-sm font-semibold">
-                                Versión {version.version}
+                      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-ink">
+                            {hemisemestre.paraleloEtiqueta.replace(' · ', ', ')}
+                            : {hemisemestre.hemisemestreNombre}
+                          </p>
+                          <p className="text-xs text-ink-soft">
+                            Periodo {hemisemestre.periodoNombre}
+                            {configuracion &&
+                              (configuracion.usa_coevaluacion
+                                ? `. Expositor ${configuracion.peso_docente_expositor}% docente y ${configuracion.peso_coevaluacion_expositor}% coevaluación${
+                                    configuracion.usa_evaluador
+                                      ? `; evaluador ${configuracion.peso_docente_evaluador}% y ${configuracion.peso_coevaluacion_evaluador}%`
+                                      : ''
+                                  }.`
+                                : '. Sin coevaluación, 100% docente.')}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {aplicada ? (
+                            <p className="inline-flex items-center gap-1 text-xs font-semibold text-sice-green dark:text-emerald-400">
+                              <LockIcon
+                                style={{ width: '0.85rem', height: '0.85rem' }}
+                              />
+                              Fijo desde el {fechaCorta(configuracion.aplicada_en)}
+                            </p>
+                          ) : (
+                            <>
+                              <p className="text-xs font-semibold text-sice-amber dark:text-amber-300">
+                                Sigue tu configuración
                               </p>
-                              <p className="text-xs text-ink-soft">
-                                {fechaVersion(version.creado_en)} ·{' '}
-                                {version.nombre}
-                              </p>
-                            </div>
-                            <Badge variant={version.activa ? 'ok' : 'pending'}>
-                              {version.activa ? 'Activa' : 'Inactiva'}
-                            </Badge>
-                          </div>
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="dark:hover:border-blue-300/50 dark:hover:bg-blue-400/10"
-                              onClick={() =>
-                                setVersionAbierta(actual =>
-                                  actual === version.id ? null : version.id
-                                )
-                              }
-                              aria-expanded={versionAbierta === version.id}
-                            >
-                              {versionAbierta === version.id
-                                ? 'Ocultar rúbrica'
-                                : 'Consultar rúbrica'}
-                            </Button>
-                            {!version.activa && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={Boolean(accionandoId)}
-                                className="dark:hover:border-blue-300/50 dark:hover:bg-blue-400/10"
-                                onClick={() => cambiarEstado(version, true)}
-                              >
-                                {accionandoId === version.id
-                                  ? 'Reactivando…'
-                                  : 'Reactivar versión'}
-                              </Button>
-                            )}
-                          </div>
-                          {versionAbierta === version.id && (
-                            <VistaRubrica rubrica={version} />
+                              {configuracion && !confirmando && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={Boolean(aplicandoId)}
+                                  onClick={() =>
+                                    setConfirmandoAplicar(
+                                      hemisemestre.hemisemestreId
+                                    )
+                                  }
+                                >
+                                  Fijar ahora
+                                </Button>
+                              )}
+                            </>
                           )}
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                      </div>
+
+                      {confirmando && (
+                        <div className="mt-3 rounded-sm border border-gold/40 bg-gold-soft/50 px-4 py-3 dark:bg-blue-500/10">
+                          <p className="text-sm text-ink-mid">
+                            Sus rúbricas, porcentajes y roles quedarán fijos y
+                            no cambiarán aunque edites tu configuración. No se
+                            puede deshacer.
+                          </p>
+                          <div className="mt-2 flex justify-end gap-2">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setConfirmandoAplicar(null)}
+                              disabled={Boolean(aplicandoId)}
+                            >
+                              Cancelar
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => aplicarHemisemestre(hemisemestre)}
+                              disabled={Boolean(aplicandoId)}
+                            >
+                              {aplicandoId === hemisemestre.hemisemestreId
+                                ? 'Fijando…'
+                                : `Fijar ${hemisemestre.hemisemestreNombre}`}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {aplicada && tipos.length > 0 && (
+                        <details className="group mt-1.5">
+                          <summary className="inline-flex cursor-pointer list-none rounded-sm text-xs font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300 [&::-webkit-details-marker]:hidden">
+                            <span className="group-open:hidden">
+                              Ver rúbricas usadas
+                            </span>
+                            <span className="hidden group-open:inline">
+                              Ocultar rúbricas usadas
+                            </span>
+                          </summary>
+                          <ul className="mt-1.5 grid gap-1 text-xs text-ink-mid sm:grid-cols-2">
+                            {tipos.map(tipo => {
+                              const rubricaId =
+                                configuracion[COLUMNA_RUBRICA_POR_TIPO[tipo.id]]
+                              const rubrica = rubricasPorId.get(rubricaId)
+                              return (
+                                <li key={tipo.id}>
+                                  {NOMBRE_TIPO[tipo.id]}:{' '}
+                                  <span className="font-semibold text-ink">
+                                    {!rubricaId
+                                      ? 'sin rúbrica'
+                                      : !rubrica
+                                        ? 'rúbrica de otro profesor'
+                                        : rubrica.profesor_id
+                                          ? `tu versión ${rubrica.version}`
+                                          : 'plantilla compartida'}
+                                  </span>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        </details>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+
+      {/* Cambios de configuración sin guardar */}
+      {hayCambiosConfiguracion && (
+        <div
+          role="status"
+          className="sticky bottom-3 z-30 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-DEFAULT bg-sidebar px-5 py-3 text-white shadow-md dark:bg-[#1e3a5f]"
+        >
+          <p className="flex items-center gap-2.5 text-sm font-semibold">
+            <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
+            {errorValidacionPonderaciones || 'Cambios en la nota sin guardar'}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="custom"
+              className="border border-white/20 text-white/85 hover:bg-white/10 hover:text-white"
+              onClick={() => {
+                setPonderaciones(configuracionGuardada)
+                setErrorPonderaciones('')
+              }}
+              disabled={guardandoPonderaciones}
+            >
+              Descartar
+            </Button>
+            <Button
+              size="sm"
+              onClick={guardarPonderaciones}
+              disabled={
+                guardandoPonderaciones || Boolean(errorValidacionPonderaciones)
+              }
+            >
+              {guardandoPonderaciones ? (
+                <>
+                  <Spinner className="w-4 h-4" /> Guardando…
+                </>
+              ) : (
+                'Guardar cambios'
               )}
-            </Panel>
-          ))}
+            </Button>
+          </div>
         </div>
       )}
     </div>

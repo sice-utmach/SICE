@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   obtenerEstudiantesSinGrupo,
   obtenerGruposBase,
-  obtenerHemisemestres,
   eliminarGrupo,
   agregarIntegranteGrupo,
   moverIntegrante,
@@ -12,15 +11,13 @@ import {
   obtenerUsoEvaluador
 } from '../../../lib/data.js'
 import {
-  Panel,
   Button,
   Aviso,
   Spinner,
   Input,
   Select,
-  Badge
+  MenuAcciones
 } from '../../../components/ui/index.jsx'
-import { SelectorParalelo } from './StepParalelo.jsx'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import EditIcon from '@mui/icons-material/Edit'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
@@ -51,7 +48,6 @@ export default function StepGrupos({
   paralelos,
   hemisemestres,
   hemisemestreActivo,
-  onParaleloSeleccionado,
   onRetroceder
 }) {
   const [sinGrupoPorHemi, setSinGrupoPorHemi] = useState(new Map())
@@ -62,7 +58,6 @@ export default function StepGrupos({
   const [modoEditarRoles, setModoEditarRoles] = useState(null)
   const [modoMover, setModoMover] = useState(null) // { usuarioId, grupoOrigenId }
   const [modoAgregar, setModoAgregar] = useState(null)
-  const [modoEdicion, setModoEdicion] = useState(false)
   const [actualizando, setActualizando] = useState(false)
   // hemisemestreId → si usa el rol evaluador (configuración del hemisemestre).
   const [usoEvaluador, setUsoEvaluador] = useState(new Map())
@@ -154,15 +149,6 @@ export default function StepGrupos({
     cargar()
   }, [paraleloId, claveHemisemestres])
 
-  useEffect(() => {
-    if (!modoEdicion) {
-      setModoEditar(null)
-      setModoEditarRoles(null)
-      setModoMover(null)
-      setModoAgregar(null)
-    }
-  }, [modoEdicion])
-
   // Los paneles abiertos corresponden a un hemisemestre concreto.
   useEffect(() => {
     setModoEditarRoles(null)
@@ -170,28 +156,20 @@ export default function StepGrupos({
     setModoAgregar(null)
   }, [hemiActual?.id])
 
+  const hayFormularioAbierto = Boolean(
+    modoEditar || modoEditarRoles || modoMover || modoAgregar
+  )
+
   useRealtimeRefresh({
     subscriptions: realtimeSubscriptions,
-    enabled: Boolean(paraleloId && !modoEdicion),
+    // En pausa mientras hay un formulario abierto, para no perder lo escrito.
+    enabled: Boolean(paraleloId && !hayFormularioAbierto),
     debounceMs: 500,
     onChange: ({ silent } = {}) => {
       if (operacionEnProgresoRef.current) return
       cargar(silent)
     }
   })
-
-  async function seleccionarParalelo(id) {
-    try {
-      const nuevosHemisemestres = await obtenerHemisemestres(id)
-      onParaleloSeleccionado({
-        paraleloId: id,
-        hemisemestres: nuevosHemisemestres
-      })
-    } catch (e) {
-      setError(e.message)
-      notificar.error(e)
-    }
-  }
 
   async function cargar(silenciosa = false) {
     const version = ++cargarVersionRef.current
@@ -258,73 +236,73 @@ export default function StepGrupos({
     }
   }
 
-  // if (cargando) return <LoadingSkeleton variant="admin-grupos" />
-    if (cargando) return (
-    <div className="flex items-center justify-center gap-2 h-64 text-sm text-ink-soft">
-      <Spinner className="w-4 h-4" /> Cargando…
-    </div>
-  )
+  if (cargando)
+    return (
+      <div className="flex items-center justify-center gap-2 h-64 text-sm text-ink-soft">
+        <Spinner className="w-4 h-4" /> Cargando…
+      </div>
+    )
+
+  const totalAsignados = grupos.reduce((t, g) => t + g.miembros.length, 0)
 
   return (
     <div className="flex flex-col gap-4">
-      <Panel>
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="flex-1">
-            <SelectorParalelo
-              paralelos={paralelos}
-              value={paraleloId}
-              onChange={seleccionarParalelo}
-            />
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleActualizarManual}
-            disabled={cargando || actualizando}
-            title="Actualizar grupos y estudiantes sin grupo"
-            className="self-start sm:self-end shrink-0"
-          >
-            <RefreshIcon
-              className={`w-4 h-4 ${actualizando ? 'animate-spin' : ''}`}
-            />{' '}
-            Actualizar
-          </Button>
+      {/* Resumen del hemisemestre que se está editando */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h3>Grupos de {hemiActual?.nombre ?? 'este hemisemestre'}</h3>
+          <p className="mt-1 text-sm text-ink-mid">
+            <span className="tabular-nums">{grupos.length}</span>{' '}
+            {grupos.length === 1 ? 'grupo' : 'grupos'} con{' '}
+            <span className="tabular-nums">{totalAsignados}</span>{' '}
+            {totalAsignados === 1 ? 'estudiante' : 'estudiantes'}.{' '}
+            {sinGrupo.length > 0 ? (
+              <strong className="font-semibold text-sice-amber dark:text-amber-300">
+                {sinGrupo.length === 1
+                  ? 'Falta 1 estudiante por asignar.'
+                  : `Faltan ${sinGrupo.length} estudiantes por asignar.`}
+              </strong>
+            ) : (
+              grupos.length > 0 && (
+                <strong className="font-semibold text-sice-green dark:text-emerald-400">
+                  Todos los matriculados tienen grupo.
+                </strong>
+              )
+            )}
+          </p>
+          {otroHemi && (
+            <p className="mt-1 max-w-prose text-xs text-ink-soft">
+              Los cambios se aplican a {etiquetaHemisemestre(hemiActual)}. Para
+              ver {etiquetaHemisemestre(otroHemi)}, cámbialo en el menú lateral.
+            </p>
+          )}
+          {catalogoFijo && (
+            <p className="mt-1 max-w-prose text-xs text-ink-soft">
+              Esta materia usa siete grupos con temas fijos. Los estudiantes
+              eligen su grupo desde «Mi grupo» mientras la elección esté
+              abierta.
+            </p>
+          )}
         </div>
-      </Panel>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handleActualizarManual}
+          disabled={cargando || actualizando}
+          title="Volver a cargar grupos y estudiantes sin grupo"
+          className="self-start shrink-0"
+        >
+          <RefreshIcon
+            className={actualizando ? 'animate-spin' : ''}
+            style={{ width: '1rem', height: '1rem' }}
+          />
+          Actualizar
+        </Button>
+      </div>
 
-      {error && <Aviso variant="red">{error}</Aviso>}
-
-      {catalogoFijo && (
-        <Aviso dismissible>
-          Este paralelo usa siete grupos y temas fijos. Los estudiantes realizan
-          su propia asignación desde «Mi grupo» mientras la etapa esté abierta.
-        </Aviso>
-      )}
-
-      {otroHemi && grupos.length > 0 && (
-        <Aviso dismissible>
-          Estás viendo los grupos del {hemiActual?.nombre?.toLowerCase()}{' '}
-          (cámbialo con las pestañas Hemi 1 / Hemi 2 del menú lateral). Al crearse, los
-          grupos y roles son iguales en ambos hemisemestres; los cambios que
-          hagas aquí se aplican solo a {etiquetaHemisemestre(hemiActual)}, salvo
-          que marques «Aplicar también en {etiquetaHemisemestre(otroHemi)}».
-        </Aviso>
-      )}
-
-      {sinGrupo.length === 0 && grupos.length > 0 && (
-        <Aviso variant="green">
-          Todos los estudiantes matriculados están asignados a un grupo en{' '}
-          {etiquetaHemisemestre(hemiActual)}.
-        </Aviso>
-      )}
-      {sinGrupo.length > 0 && grupos.length > 0 && (
-        <Aviso variant="amber">
-          Hay {sinGrupo.length} estudiante
-          {sinGrupo.length === 1 ? '' : 's'} matriculado
-          {sinGrupo.length === 1 ? '' : 's'} sin grupo en{' '}
-          {etiquetaHemisemestre(hemiActual)}. Debe
-          {sinGrupo.length === 1 ? '' : 'n'} ingresar a un grupo antes de
-          finalizar la asignación.
+      {error && (
+        <Aviso variant="red" dismissible>
+          {error}
         </Aviso>
       )}
 
@@ -353,133 +331,122 @@ export default function StepGrupos({
         />
       )}
 
-      {/* Lista de grupos existentes */}
-      {grupos.length > 0 && (
-        <div>
-          <div className="sticky top-[2.5rem] md:top-0 z-30 -mx-5 px-5 py-3 mb-3 border-b border-black/[0.08] dark:border-white/10 bg-[#f8fafd]/95 dark:bg-slate-900/95 backdrop-blur-sm sm:-mx-10 sm:px-10">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <h3>
-                Grupos creados
-                {otroHemi && (
-                  <span className="text-ink-soft font-normal">
-                    {' '}
-                    · {etiquetaHemisemestre(hemiActual)}
-                  </span>
-                )}
-              </h3>
-              <label className="inline-flex items-center gap-2 self-start sm:self-auto cursor-pointer text-sm font-semibold text-ink-mid">
-                <input
-                  type="checkbox"
-                  checked={modoEdicion}
-                  onChange={e => setModoEdicion(e.target.checked)}
-                  className="w-4 h-4 accent-gold"
-                />
-                Modo edición
-              </label>
-            </div>
-          </div>
-          <div className="flex flex-col gap-3">
-            {grupos.map(g => (
-              <TarjetaGrupo
-                key={g.id}
-                grupo={g}
-                grupos={grupos}
-                estudiantesDisponibles={sinGrupo}
-                estudiantesDisponiblesOtroHemi={sinGrupoOtroHemi}
-                hemisemestres={hemisemestres}
-                hemiActual={hemiActual}
-                otroHemi={otroHemi}
-                modoEditar={modoEditar === g.id}
-                modoEditarRoles={modoEditarRoles === g.id}
-                modoAgregar={modoAgregar === g.id}
-                modoMover={modoMover?.grupoOrigenId === g.id ? modoMover : null}
-                modoEdicion={modoEdicion}
-                catalogoFijo={catalogoFijo}
-                permiteEvaluador={permiteEvaluador}
-                onEditarTema={() => setModoEditar(g.id)}
-                onCerrarEditar={() => setModoEditar(null)}
-                onEditarRoles={() => setModoEditarRoles(g.id)}
-                onCerrarEditarRoles={() => setModoEditarRoles(null)}
-                onIniciarAgregar={() => setModoAgregar(g.id)}
-                onCerrarAgregar={() => setModoAgregar(null)}
-                onDeshacer={async () => {
-                  operacionEnProgresoRef.current = true
-                  try {
-                    await eliminarGrupo(g.id)
-                    await cargar(true)
-                    notificar.exito(`Grupo ${g.numero} deshecho correctamente.`)
-                  } catch (e) {
-                    setError(e.message)
-                    notificar.error(e)
-                  } finally {
-                    operacionEnProgresoRef.current = false
-                  }
-                }}
-                onAgregar={async (usuarioId, rolGrupo, aplicarAmbos) => {
-                  operacionEnProgresoRef.current = true
-                  try {
-                    await agregarIntegranteGrupo({
-                      grupoId: g.id,
-                      usuarioId,
-                      rolGrupo,
-                      hemisemestres: hemisDestino(aplicarAmbos)
-                    })
-                    setModoAgregar(null)
-                    await cargar(true)
-                  } catch (e) {
-                    setError(e.message)
-                    notificar.error(e)
-                  } finally {
-                    operacionEnProgresoRef.current = false
-                  }
-                }}
-                onIniciarMover={usuarioId =>
-                  setModoMover({ usuarioId, grupoOrigenId: g.id })
-                }
-                onCancelarMover={() => setModoMover(null)}
-                onMoverA={async (
-                  grupoDestinoId,
-                  rolGrupo,
-                  nuevoLiderOrigenId,
-                  nuevoEvaluadorOrigenId,
-                  aplicarAmbos
-                ) => {
-                  operacionEnProgresoRef.current = true
-                  try {
-                    await moverIntegrante({
-                      usuarioId: modoMover.usuarioId,
-                      grupoOrigenId: modoMover.grupoOrigenId,
-                      grupoDestinoId,
-                      rolGrupo,
-                      nuevoLiderOrigenId,
-                      nuevoEvaluadorOrigenId,
-                      hemisemestres: hemisDestino(aplicarAmbos)
-                    })
-                    setModoMover(null)
-                    await cargar(true)
-                  } catch (e) {
-                    setError(e.message)
-                    notificar.error(e)
-                  } finally {
-                    operacionEnProgresoRef.current = false
-                  }
-                }}
-                onTemaGuardado={() => cargar(true)}
-                onError={mensaje => {
-                  setError(mensaje)
-                  notificar.error(mensaje)
-                }}
-              />
-            ))}
-          </div>
+      {grupos.length === 0 && sinGrupo.length === 0 && (
+        <div className="rounded-DEFAULT border border-dashed border-black/15 px-6 py-10 text-center">
+          <p className="text-sm font-semibold text-ink">
+            Este paralelo todavía no tiene estudiantes matriculados.
+          </p>
+          <button
+            type="button"
+            onClick={onRetroceder}
+            className="mt-2 rounded-sm text-xs font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300"
+          >
+            Importar estudiantes
+          </button>
         </div>
       )}
 
-      <div className="flex justify-start mt-2">
-        <Button variant="outline" onClick={onRetroceder}>
-          <>
-            <ArrowBackIcon className="w-4 h-4" /> Volver
-          </>
+      {/* Lista de grupos existentes */}
+      {grupos.length > 0 && (
+        <ol className="divide-y divide-black/[0.07] rounded-DEFAULT border border-black/[0.11] bg-white shadow-card dark:divide-white/10 dark:border-white/10">
+          {grupos.map(g => (
+            <TarjetaGrupo
+              key={g.id}
+              grupo={g}
+              grupos={grupos}
+              estudiantesDisponibles={sinGrupo}
+              estudiantesDisponiblesOtroHemi={sinGrupoOtroHemi}
+              hemisemestres={hemisemestres}
+              hemiActual={hemiActual}
+              otroHemi={otroHemi}
+              modoEditar={modoEditar === g.id}
+              modoEditarRoles={modoEditarRoles === g.id}
+              modoAgregar={modoAgregar === g.id}
+              modoMover={modoMover?.grupoOrigenId === g.id ? modoMover : null}
+              catalogoFijo={catalogoFijo}
+              permiteEvaluador={permiteEvaluador}
+              onEditarTema={() => setModoEditar(g.id)}
+              onCerrarEditar={() => setModoEditar(null)}
+              onEditarRoles={() => setModoEditarRoles(g.id)}
+              onCerrarEditarRoles={() => setModoEditarRoles(null)}
+              onIniciarAgregar={() => setModoAgregar(g.id)}
+              onCerrarAgregar={() => setModoAgregar(null)}
+              onDeshacer={async () => {
+                operacionEnProgresoRef.current = true
+                try {
+                  await eliminarGrupo(g.id)
+                  await cargar(true)
+                  notificar.exito(`Grupo ${g.numero} deshecho correctamente.`)
+                } catch (e) {
+                  setError(e.message)
+                  notificar.error(e)
+                } finally {
+                  operacionEnProgresoRef.current = false
+                }
+              }}
+              onAgregar={async (usuarioId, rolGrupo, aplicarAmbos) => {
+                operacionEnProgresoRef.current = true
+                try {
+                  await agregarIntegranteGrupo({
+                    grupoId: g.id,
+                    usuarioId,
+                    rolGrupo,
+                    hemisemestres: hemisDestino(aplicarAmbos)
+                  })
+                  setModoAgregar(null)
+                  await cargar(true)
+                } catch (e) {
+                  setError(e.message)
+                  notificar.error(e)
+                } finally {
+                  operacionEnProgresoRef.current = false
+                }
+              }}
+              onIniciarMover={usuarioId =>
+                setModoMover({ usuarioId, grupoOrigenId: g.id })
+              }
+              onCancelarMover={() => setModoMover(null)}
+              onMoverA={async (
+                grupoDestinoId,
+                rolGrupo,
+                nuevoLiderOrigenId,
+                nuevoEvaluadorOrigenId,
+                aplicarAmbos
+              ) => {
+                operacionEnProgresoRef.current = true
+                try {
+                  await moverIntegrante({
+                    usuarioId: modoMover.usuarioId,
+                    grupoOrigenId: modoMover.grupoOrigenId,
+                    grupoDestinoId,
+                    rolGrupo,
+                    nuevoLiderOrigenId,
+                    nuevoEvaluadorOrigenId,
+                    hemisemestres: hemisDestino(aplicarAmbos)
+                  })
+                  setModoMover(null)
+                  await cargar(true)
+                } catch (e) {
+                  setError(e.message)
+                  notificar.error(e)
+                } finally {
+                  operacionEnProgresoRef.current = false
+                }
+              }}
+              onTemaGuardado={() => cargar(true)}
+              onError={mensaje => {
+                setError(mensaje)
+                notificar.error(mensaje)
+              }}
+            />
+          ))}
+        </ol>
+      )}
+
+      <div className="flex justify-start">
+        <Button variant="ghost" onClick={onRetroceder}>
+          <ArrowBackIcon style={{ width: '1rem', height: '1rem' }} />
+          Estudiantes
         </Button>
       </div>
     </div>
@@ -528,7 +495,6 @@ function TarjetaGrupo({
   modoEditarRoles,
   modoMover,
   modoAgregar,
-  modoEdicion,
   catalogoFijo,
   permiteEvaluador = () => true,
   onEditarTema,
@@ -797,73 +763,77 @@ function TarjetaGrupo({
     )
   }
 
+  const acciones = [
+    ...(estudiantesDisponibles.length > 0
+      ? [
+          {
+            label: 'Añadir integrante',
+            descripcion: `Elige entre los ${estudiantesDisponibles.length} estudiantes sin grupo.`,
+            icon: <PersonAddIcon />,
+            onClick: onIniciarAgregar
+          }
+        ]
+      : []),
+    {
+      label: 'Cambiar roles y líder',
+      icon: <EditIcon />,
+      onClick: onEditarRoles
+    },
+    ...(!catalogoFijo
+      ? [
+          {
+            label: 'Editar temas',
+            icon: <EditIcon />,
+            onClick: onEditarTema
+          },
+          {
+            label: 'Deshacer grupo',
+            descripcion:
+              'Sus integrantes vuelven a quedar sin grupo en todos los hemisemestres.',
+            icon: <DeleteIcon />,
+            peligro: true,
+            onClick: () => setConfirmandoDeshacer(true)
+          }
+        ]
+      : [])
+  ]
+
+  const panel =
+    'mb-4 rounded-sm border border-black/10 bg-surface p-4 dark:border-white/10 dark:bg-white/[0.03]'
+
   return (
-    <div className="bg-white dark:bg-slate-800 border border-black/[0.11] dark:border-white/10 rounded-DEFAULT shadow-card p-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs font-bold text-sice-green dark:text-emerald-300">
-            Grupo {grupo.numero}
-          </p>
-          {otroHemi && !grupo.sincronizado && (
-            <span
-              className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sice-amber-soft text-sice-amber dark:text-amber-200"
-              title={`Integrantes, roles o líder difieren entre ${nombreHemiActual} y ${nombreOtroHemi}`}
-            >
-              Distinto en {nombreOtroHemi}
-            </span>
-          )}
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          {modoEdicion && estudiantesDisponibles.length > 0 && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="w-full sm:w-auto"
-              onClick={onIniciarAgregar}
-            >
-              <PersonAddIcon className="w-4 h-4" /> Añadir
-            </Button>
-          )}
-
-          {modoEdicion && (
-            <>
-              {!catalogoFijo && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="w-full sm:w-auto"
-                    onClick={onEditarTema}
-                  >
-                    <EditIcon className="w-4 h-4" /> Editar temas
-                  </Button>
-
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    className="w-full sm:w-auto"
-                    onClick={() => setConfirmandoDeshacer(true)}
-                  >
-                    <DeleteIcon className="w-4 h-4" /> Deshacer
-                  </Button>
-                </>
-              )}
-
-              <Button
-                size="sm"
-                variant="ghost"
-                className="w-full sm:w-auto"
-                onClick={onEditarRoles}
+    <li className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-3 px-4 py-5 sm:grid-cols-[4rem_minmax(0,1fr)] sm:gap-x-5 sm:px-6">
+      <p
+        aria-hidden="true"
+        className="font-display text-[2.25rem] font-extrabold leading-[0.9] tracking-[-0.04em] text-ink tabular-nums dark:text-slate-100 sm:text-5xl"
+      >
+        {grupo.numero}
+      </p>
+      <div className="min-w-0">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="text-base">Grupo {grupo.numero}</h4>
+          <p className="mt-0.5 text-xs text-ink-soft">
+            {grupo.miembros.length}{' '}
+            {grupo.miembros.length === 1 ? 'integrante' : 'integrantes'}
+            {otroHemi && !grupo.sincronizado && (
+              <span
+                className="ml-2 font-semibold text-sice-amber dark:text-amber-300"
+                title={`Integrantes, roles o líder difieren entre ${nombreHemiActual} y ${nombreOtroHemi}`}
               >
-                <EditIcon className="w-4 h-4" /> Editar roles
-              </Button>
-            </>
-          )}
+                Distinto en {nombreOtroHemi}
+              </span>
+            )}
+          </p>
         </div>
+        <MenuAcciones
+          etiqueta={`Acciones del grupo ${grupo.numero}`}
+          items={acciones}
+        />
       </div>
 
       {confirmandoDeshacer && (
-        <div className="mb-4 p-3 bg-sice-red-soft rounded-sm border border-sice-red/25">
+        <div className="mb-4 rounded-sm border border-sice-red/25 bg-sice-red-soft p-4">
           <p className="text-sm font-semibold text-sice-red mb-1">
             ¿Deshacer el Grupo {grupo.numero}?
           </p>
@@ -902,7 +872,7 @@ function TarjetaGrupo({
       )}
 
       {modoAgregar && (
-        <div className="mb-4 p-3 bg-gold-soft rounded-sm border border-gold/40">
+        <div className={panel}>
           <p className="text-xs font-semibold text-ink-mid mb-3">
             Añadir estudiante al grupo en {nombreHemiActual}
           </p>
@@ -975,7 +945,7 @@ function TarjetaGrupo({
 
       {/* Edición de temas */}
       {modoEditar && (
-        <div className="mb-4 p-3 bg-surface rounded-sm border border-black/10">
+        <div className={panel}>
           <p className="text-xs font-semibold text-ink-mid mb-3">
             Temas por hemisemestre
           </p>
@@ -1017,7 +987,7 @@ function TarjetaGrupo({
       )}
 
       {modoEditarRoles && (
-        <div className="mb-4 p-3 bg-surface rounded-sm border border-black/10">
+        <div className={panel}>
           <p className="text-xs font-semibold text-ink-mid mb-3">
             Roles y líder del grupo en {nombreHemiActual}
           </p>
@@ -1096,37 +1066,43 @@ function TarjetaGrupo({
       )}
 
       {/* Lista de miembros */}
-      <ul className="flex flex-col gap-1.5">
+      <ul className="divide-y divide-black/[0.06] border-y border-black/[0.06] dark:divide-white/[0.07] dark:border-white/[0.07]">
         {grupo.miembros.map(m => (
           <li
             key={m.usuarioId}
-            className="flex flex-wrap items-center gap-2 bg-surface rounded-sm px-3 py-2"
+            className={`flex items-center gap-3 py-2 ${
+              modoMover?.usuarioId === m.usuarioId
+                ? '-mx-2 rounded-sm bg-gold-soft/60 px-2 dark:bg-blue-500/10'
+                : ''
+            }`}
           >
-            <span className="w-full min-w-0 text-sm font-medium break-words sm:w-auto sm:flex-1 sm:min-w-[140px]">
-              {m.nombre}
-            </span>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <Badge variant={m.rolGrupo === 'evaluador' ? 'ok' : 'info'}>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold leading-snug break-words">
+                {m.nombre}
+              </p>
+              <p className="text-xs text-ink-soft">
                 {m.rolGrupo === 'evaluador' ? 'Evaluador' : 'Expositor'}
-              </Badge>
-              {m.lider && <Badge variant="pending">Líder</Badge>}
-              {modoEdicion && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => onIniciarMover(m.usuarioId)}
-                >
-                  <SwapHorizIcon className="w-4 h-4" /> Mover
-                </Button>
-              )}
+                {m.lider ? ', líder' : ''}
+              </p>
             </div>
+            {gruposDestino.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => onIniciarMover(m.usuarioId)}
+                aria-label={`Mover a ${m.nombre} a otro grupo`}
+              >
+                <SwapHorizIcon style={{ width: '1rem', height: '1rem' }} />
+                Mover
+              </Button>
+            )}
           </li>
         ))}
       </ul>
 
       {/* Panel de mover integrante */}
       {modoMover && (
-        <div className="mt-3 p-3 bg-surface rounded-sm border border-black/10">
+        <div className={`${panel} mb-0 mt-3`}>
           <p className="text-xs font-semibold text-ink-mid mb-3">
             Mover <strong>{miembroMover?.nombre}</strong> a otro grupo en{' '}
             {nombreHemiActual}
@@ -1242,6 +1218,7 @@ function TarjetaGrupo({
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </li>
   )
 }

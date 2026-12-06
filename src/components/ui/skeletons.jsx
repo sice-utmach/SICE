@@ -665,22 +665,22 @@ export function AdminGruposSkeleton() {
 
 export function AdminCrearSkeleton() {
   return (
-    <div role="status" aria-label="Cargando administración">
+    <div role="status" aria-label="Cargando administración" className="max-w-4xl">
       <VolverSkeleton />
-      <div className="mb-7">
-        <Linea className="text-xs mb-1.5" ancho="10rem" />
-        <Linea className="text-[1.35rem] leading-[1.2]" ancho="14rem" />
-        <Linea className="text-sm mt-1" ancho="20rem" />
+      <div className="mb-6">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="15rem" />
+        <Parrafo className="text-sm mt-1" lineas={[2, 1, 1]} ancho="26rem" />
       </div>
       {/* IndicadorPasos */}
-      <div className="flex flex-wrap items-center gap-y-2 mb-8">
-        {['w-[53px]', 'w-[79px]', 'w-12'].map((ancho, i) => (
-          <div key={ancho} className="flex items-center">
-            <Bloque className="w-7 h-7" radio="50%" />
-            <Bloque className={`ml-2 h-3.5 ${ancho}`} radio="4px" />
-            {i < 2 && (
-              <div className="mx-2 md:mx-4 h-px w-6 md:w-16 bg-black/15 dark:bg-white/20" />
-            )}
+      <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
+        {rango(3).map(i => (
+          <div key={i} className="flex flex-col gap-2">
+            <Bloque className="h-1 w-full" radio="9999px" />
+            <div className="flex items-center gap-2">
+              <Bloque className="h-5 w-5" radio="50%" />
+              <Bloque className="h-3.5 w-20" radio="4px" />
+            </div>
+            <Linea className="hidden text-xs pl-7 sm:block" ancho="9rem" />
           </div>
         ))}
       </div>

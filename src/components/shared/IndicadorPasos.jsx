@@ -1,65 +1,76 @@
 import CheckIcon from '@mui/icons-material/Check'
 
+// pasos: [{ nombre, detalle? }] o lista de nombres.
 export default function IndicadorPasos({
   pasos,
   pasoActual,
   puedeNavegar,
   onSeleccionar
 }) {
+  const lista = pasos.map(p => (typeof p === 'string' ? { nombre: p } : p))
+
   return (
-    <div className="flex flex-wrap items-center gap-y-2 mb-8">
-      {pasos.map((nombre, indice) => (
-        <div key={nombre} className="flex items-center">
-          <button
-            type="button"
-            onClick={() => onSeleccionar(indice)}
-            disabled={!puedeNavegar(indice)}
-            className={`
-              flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold border-2 transition-colors
-              ${
-                indice < pasoActual
-                  ? 'bg-sice-green dark:bg-emerald-500 border-sice-green dark:border-emerald-500 text-white'
-                  : indice === pasoActual
-                    ? 'bg-gold border-gold text-white'
-                    : 'bg-surface dark:bg-slate-800 border-black/20 dark:border-white/20 text-ink-soft'
-              }
-              ${!puedeNavegar(indice) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}
-            `}
-          >
-            {indice < pasoActual ? (
-              <CheckIcon className="w-4 h-4" />
-            ) : (
-              indice + 1
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => onSeleccionar(indice)}
-            disabled={!puedeNavegar(indice)}
-            className={`ml-2 text-sm font-medium ${
-              indice === pasoActual ? 'text-ink' : 'text-ink-soft'
-            } border-0 bg-transparent p-0 ${
-              !puedeNavegar(indice)
-                ? 'cursor-not-allowed'
-                : 'cursor-pointer'
-            }`}
-          >
-            {nombre}
-          </button>
-          {indice < pasos.length - 1 && (
-            <div
-              className={`
-                mx-2 md:mx-4 h-px w-6 md:w-16
-                ${
-                  indice < pasoActual
-                    ? 'bg-sice-green dark:bg-emerald-500'
-                    : 'bg-black/15 dark:bg-white/20'
-                }
-              `}
-            />
-          )}
-        </div>
-      ))}
-    </div>
+    <nav aria-label="Pasos" className="mb-6">
+      <ol className="grid grid-cols-3 gap-2 sm:gap-3">
+        {lista.map((paso, indice) => {
+          const hecho = indice < pasoActual
+          const actual = indice === pasoActual
+          const habilitado = puedeNavegar(indice)
+          return (
+            <li key={paso.nombre}>
+              <button
+                type="button"
+                onClick={() => onSeleccionar(indice)}
+                disabled={!habilitado}
+                aria-current={actual ? 'step' : undefined}
+                className={`group flex w-full flex-col gap-2 rounded-sm pt-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 disabled:cursor-not-allowed ${
+                  !habilitado ? 'opacity-50' : ''
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-1 w-full rounded-full transition-colors ${
+                    hecho
+                      ? 'bg-sice-green dark:bg-emerald-500'
+                      : actual
+                        ? 'bg-gold'
+                        : 'bg-black/10 dark:bg-white/15'
+                  }`}
+                />
+                <span className="flex items-center gap-2">
+                  <span
+                    className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ${
+                      hecho
+                        ? 'bg-sice-green text-white dark:bg-emerald-500'
+                        : actual
+                          ? 'bg-gold text-white'
+                          : 'bg-black/[0.07] text-ink-soft dark:bg-white/10'
+                    }`}
+                  >
+                    {hecho ? (
+                      <CheckIcon style={{ width: '0.8rem', height: '0.8rem' }} />
+                    ) : (
+                      indice + 1
+                    )}
+                  </span>
+                  <span
+                    className={`truncate text-sm font-semibold ${
+                      actual ? 'text-ink' : 'text-ink-soft group-hover:text-ink'
+                    }`}
+                  >
+                    {paso.nombre}
+                  </span>
+                </span>
+                {paso.detalle && (
+                  <span className="hidden pl-7 text-xs text-ink-soft sm:block">
+                    {paso.detalle}
+                  </span>
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
   )
 }

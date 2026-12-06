@@ -11,20 +11,15 @@ import {
   obtenerHemisemestres
 } from '../../../lib/data.js'
 import {
-  Panel,
   Campo,
   Select,
   Input,
   Button,
   Aviso,
-  Spinner,
-  LoadingSkeleton
+  Spinner
 } from '../../../components/ui/index.jsx'
 import AddIcon from '@mui/icons-material/Add'
-import CloseIcon from '@mui/icons-material/Close'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
-import DeleteIcon from '@mui/icons-material/Delete'
 import { notificar } from '../../../lib/notifications.js'
 
 export function SelectorParalelo({ paralelos, value, onChange }) {
@@ -245,121 +240,183 @@ export default function StepParalelo({
       })
   }
 
-  // if (cargando) return <LoadingSkeleton variant="admin-paralelo" />
-  if (cargando) return (
-    <div className="flex items-center justify-center gap-2 h-64 text-sm text-ink-soft">
-      <Spinner className="w-4 h-4" /> Cargando…
-    </div>
-  )
+  if (cargando)
+    return (
+      <div className="flex items-center justify-center gap-2 h-64 text-sm text-ink-soft">
+        <Spinner className="w-4 h-4" /> Cargando…
+      </div>
+    )
+
+  const paraleloElegido = paralelos.find(p => p.id === paraleloSeleccionado)
+  const periodoElegido = periodos.find(p => p.id === periodoId)
+  const valorCodigo = habilitarTodos ? 'todos' : codigo
 
   return (
-    <Panel>
-      <h3 className="mb-5">Paso 1 — Seleccionar materia-paralelo</h3>
-
-      {error && (
-        <Aviso variant="red" className="mb-4">
-          {error}
-        </Aviso>
-      )}
-
-      <form onSubmit={handleAvanzar} className="flex flex-col gap-5">
-        {paralelos.length > 0 && !modoNuevo && (
-          <div className="flex items-end gap-2">
-            <div className="flex-1">
-              <SelectorParalelo
-                paralelos={paralelos}
-                value={paraleloSeleccionado}
-                onChange={seleccionarParalelo}
-              />
-            </div>
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={handleEliminarParalelo}
-              disabled={guardando}
-            >
-              <>
-                <DeleteIcon className="w-4 h-4" /> Eliminar
-              </>
-            </Button>
+    <form
+      onSubmit={handleAvanzar}
+      className="rounded-DEFAULT border border-black/[0.11] bg-white shadow-card dark:border-white/10"
+    >
+      <div className="flex flex-col gap-5 p-5 sm:p-6">
+        {paralelos.length > 0 && (
+          <div
+            role="radiogroup"
+            aria-label="Qué materia-paralelo configurar"
+            className="inline-flex self-start rounded-sm border border-black/10 bg-surface p-0.5 dark:border-white/10"
+          >
+            {[
+              { nuevo: false, label: 'Usar uno existente' },
+              { nuevo: true, label: 'Crear uno nuevo' }
+            ].map(opcion => (
+              <button
+                key={opcion.label}
+                type="button"
+                role="radio"
+                aria-checked={modoNuevo === opcion.nuevo}
+                onClick={() => {
+                  setModoNuevo(opcion.nuevo)
+                  setError('')
+                }}
+                className={`rounded-[4px] px-3.5 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 ${
+                  modoNuevo === opcion.nuevo
+                    ? 'bg-white text-ink shadow-sm dark:bg-white/10'
+                    : 'text-ink-soft hover:text-ink'
+                }`}
+              >
+                {opcion.label}
+              </button>
+            ))}
           </div>
+        )}
+
+        {error && (
+          <Aviso variant="red" dismissible>
+            {error}
+          </Aviso>
+        )}
+
+        {!modoNuevo && paralelos.length > 0 && (
+          <fieldset>
+            <legend className="mb-2 text-xs font-semibold text-ink-mid">
+              Tus materias-paralelo
+            </legend>
+            <div className="flex max-h-80 flex-col gap-1.5 overflow-y-auto pr-1">
+              {paralelos.map(p => {
+                const elegido = p.id === paraleloSeleccionado
+                return (
+                  <label
+                    key={p.id}
+                    className={`flex cursor-pointer items-center gap-3 rounded-sm border px-3.5 py-2.5 transition-colors ${
+                      elegido
+                        ? 'border-gold bg-gold-soft/60 dark:bg-blue-500/10'
+                        : 'border-black/10 hover:border-black/25 dark:border-white/10 dark:hover:border-white/25'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paralelo"
+                      value={p.id}
+                      checked={elegido}
+                      onChange={() => seleccionarParalelo(p.id)}
+                      className="accent-gold"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-ink">
+                        {p.materiaNombre}, paralelo {p.codigo}
+                      </span>
+                      <span className="block text-xs text-ink-soft">
+                        Periodo {p.periodoNombre}
+                      </span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+            {paraleloElegido && (
+              <button
+                type="button"
+                onClick={handleEliminarParalelo}
+                disabled={guardando}
+                className="mt-3 rounded-sm text-xs font-semibold text-sice-red hover:underline disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sice-red/40 dark:text-red-300"
+              >
+                Eliminar {paraleloElegido.materiaNombre}, paralelo{' '}
+                {paraleloElegido.codigo}
+              </button>
+            )}
+          </fieldset>
         )}
 
         {modoNuevo && (
           <>
-            {/* Periodo */}
             <div>
               <Campo label="Periodo académico">
-                <div className="flex items-end gap-2">
-                  <div className="flex-1">
-                    <Select
-                      value={periodoId}
-                      onChange={e => setPeriodoId(e.target.value)}
-                      disabled={mostrarNuevo}
-                    >
-                      {periodos.map(p => (
-                        <option key={p.id} value={p.id}>
-                          {p.nombre}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    size="sm"
-                    onClick={handleEliminarPeriodo}
-                    disabled={
-                      mostrarNuevo || guardando || periodos.length === 0
-                    }
-                  >
-                    <>
-                      <DeleteIcon className="w-4 h-4" /> Eliminar
-                    </>
-                  </Button>
-                </div>
-              </Campo>
-
-              <button
-                type="button"
-                className="flex items-center gap-1 text-xs text-sice-green dark:text-emerald-300 font-semibold mt-2 hover:underline"
-                onClick={() => setMostrarNuevo(v => !v)}
-              >
                 {mostrarNuevo ? (
-                  <>
-                    <CloseIcon className="w-4 h-4" /> Cancelar
-                  </>
+                  <div className="flex gap-2">
+                    <Input
+                      autoFocus
+                      value={nuevoPeriodo}
+                      onChange={e => setNuevoPeriodo(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleCrearPeriodo()
+                        }
+                      }}
+                      placeholder="Por ejemplo, 2026-2"
+                      aria-label="Nombre del nuevo periodo"
+                      className="flex-1"
+                    />
+                    <Button
+                      type="button"
+                      onClick={handleCrearPeriodo}
+                      disabled={guardando || !nuevoPeriodo.trim()}
+                    >
+                      Crear periodo
+                    </Button>
+                  </div>
                 ) : (
-                  <>
-                    <AddIcon className="w-4 h-4" /> Crear nuevo periodo
-                  </>
-                )}
-              </button>
-
-              {mostrarNuevo && (
-                <div className="flex gap-2 mt-2">
-                  <Input
-                    value={nuevoPeriodo}
-                    onChange={e => setNuevoPeriodo(e.target.value)}
-                    placeholder="ej. 2026-2"
-                    className="flex-1"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleCrearPeriodo}
-                    disabled={guardando}
+                  <Select
+                    value={periodoId}
+                    onChange={e => setPeriodoId(e.target.value)}
                   >
+                    {periodos.length === 0 && (
+                      <option value="">No hay periodos todavía</option>
+                    )}
+                    {periodos.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Campo>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 dark:text-blue-300"
+                  onClick={() => setMostrarNuevo(v => !v)}
+                >
+                  {mostrarNuevo ? (
+                    'Elegir un periodo existente'
+                  ) : (
                     <>
-                      <AddIcon className="w-4 h-4" /> Crear
+                      <AddIcon style={{ width: '0.9rem', height: '0.9rem' }} />
+                      Nuevo periodo
                     </>
-                  </Button>
-                </div>
-              )}
+                  )}
+                </button>
+                {!mostrarNuevo && periodoElegido && (
+                  <button
+                    type="button"
+                    onClick={handleEliminarPeriodo}
+                    disabled={guardando}
+                    className="rounded-sm text-xs font-semibold text-sice-red hover:underline disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sice-red/40 dark:text-red-300"
+                  >
+                    Eliminar el periodo {periodoElegido.nombre}
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Materia */}
             <Campo label="Materia">
               <Select
                 value={materiaId}
@@ -373,81 +430,75 @@ export default function StepParalelo({
               </Select>
             </Campo>
 
-            {/* Paralelo */}
-            <Campo label="Paralelo">
-              <Select
-                value={codigo}
-                onChange={e => setCodigo(e.target.value)}
-                disabled={habilitarTodos}
-              >
-                {['A', 'B', 'C'].map(c => (
-                  <option key={c} value={c}>
-                    Paralelo {c}
-                  </option>
-                ))}
-              </Select>
-            </Campo>
-
-            <label className="flex items-start gap-2 text-sm text-ink-mid">
-              <input
-                type="checkbox"
-                checked={habilitarTodos}
-                onChange={e => setHabilitarTodos(e.target.checked)}
-                className="mt-0.5 accent-gold"
-              />
-              <span>
-                <strong className="text-ink">Habilitar los 3 paralelos</strong>
-                <span className="block text-xs text-ink-soft mt-0.5">
-                  Crea los paralelos A, B y C de esta materia de una sola vez.
-                </span>
-              </span>
-            </label>
-
-            <p className="text-xs text-ink-soft">
-              Si este paralelo ya existe para el periodo seleccionado, se
-              activará sin crear duplicados. Los hemisemestres se crean
-              automáticamente.
-            </p>
+            <fieldset>
+              <legend className="mb-1.5 text-xs font-semibold text-ink-mid">
+                Paralelo
+              </legend>
+              <div className="inline-flex rounded-sm border border-ink/20 dark:border-white/20">
+                {['A', 'B', 'C', 'todos'].map(valor => {
+                  const elegido = valorCodigo === valor
+                  return (
+                    <label
+                      key={valor}
+                      className={`cursor-pointer border-ink/20 px-4 py-2 text-sm font-semibold transition-colors [&:not(:first-child)]:border-l focus-within:ring-2 focus-within:ring-gold/50 dark:border-white/20 ${
+                        elegido
+                          ? 'bg-sidebar text-white dark:bg-blue-500/30'
+                          : 'text-ink-mid hover:bg-surface'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="codigo"
+                        value={valor}
+                        checked={elegido}
+                        onChange={() => {
+                          if (valor === 'todos') {
+                            setHabilitarTodos(true)
+                          } else {
+                            setHabilitarTodos(false)
+                            setCodigo(valor)
+                          }
+                        }}
+                        className="sr-only"
+                      />
+                      {valor === 'todos' ? 'Los tres' : valor}
+                    </label>
+                  )
+                })}
+              </div>
+              <p className="mt-2 text-xs text-ink-soft">
+                {habilitarTodos
+                  ? 'Se crearán los paralelos A, B y C de esta materia.'
+                  : 'Si el paralelo ya existe en este periodo, se usará el existente.'}{' '}
+                Los hemisemestres se crean solos.
+              </p>
+            </fieldset>
           </>
         )}
+      </div>
 
-        {paralelos.length > 0 && (
-          <button
-            type="button"
-            className="flex items-center gap-1 text-xs text-sice-green dark:text-emerald-300 font-semibold hover:underline self-start"
-            onClick={() => setModoNuevo(v => !v)}
-          >
-            {modoNuevo ? (
-              <>
-                <ArrowBackIcon className="w-4 h-4" /> Seleccionar
-                materia-paralelo existente
-              </>
-            ) : (
-              <>
-                <AddIcon className="w-4 h-4" /> Crear nueva materia-paralelo
-              </>
-            )}
-          </button>
-        )}
-
-        <div className="flex justify-end">
-          <Button type="submit" disabled={guardando}>
-            {guardando ? (
-              <>
-                <Spinner className="w-4 h-4" /> Activando…
-              </>
-            ) : modoNuevo ? (
-              <>
-                <ArrowForwardIcon className="w-4 h-4" /> Activar paralelo
-              </>
-            ) : (
-              <>
-                <ArrowForwardIcon className="w-4 h-4" /> Continuar
-              </>
-            )}
-          </Button>
-        </div>
-      </form>
-    </Panel>
+      <div className="flex justify-end border-t border-black/[0.07] px-5 py-4 dark:border-white/10 sm:px-6">
+        <Button
+          type="submit"
+          disabled={guardando || (!modoNuevo && !paraleloSeleccionado)}
+        >
+          {guardando ? (
+            <>
+              <Spinner className="w-4 h-4" />
+              {modoNuevo ? 'Creando…' : 'Abriendo…'}
+            </>
+          ) : (
+            <>
+              {modoNuevo
+                ? habilitarTodos
+                  ? 'Crear los paralelos y continuar'
+                  : 'Crear paralelo y continuar'
+                : 'Continuar con estudiantes'}
+              <ArrowForwardIcon style={{ width: '1rem', height: '1rem' }} />
+            </>
+          )}
+        </Button>
+      </div>
+    </form>
   )
 }

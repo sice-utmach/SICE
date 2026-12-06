@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import UploadFileIcon from '@mui/icons-material/UploadFileOutlined'
 
 const EXTENSIONES = ['.xls', '.xlsx', '.csv']
 
@@ -52,23 +53,28 @@ export default function ZonaArchivo({ archivo, onArchivo, onRechazado }) {
       onDragOver={e => e.preventDefault()} // obligatorio para que 'drop' se dispare
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`cursor-pointer rounded-sm border-2 border-dashed p-8 text-center text-sm transition-colors
+      className={`flex cursor-pointer flex-col items-center rounded-sm border-2 border-dashed px-6 py-8 text-center text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50
         ${
           arrastrando
-            ? 'border-sice-green bg-sice-green/5 text-ink'
-            : 'border-black/20 text-ink-soft hover:bg-surface'
+            ? 'border-gold bg-gold-soft/50 text-ink'
+            : 'border-black/20 text-ink-soft hover:border-gold/60 hover:bg-surface dark:border-white/20'
         }`}
     >
+      <UploadFileIcon
+        aria-hidden="true"
+        className={`mb-2 ${archivo ? 'text-gold' : 'text-ink-soft'}`}
+        style={{ width: '1.75rem', height: '1.75rem' }}
+      />
       {archivo ? (
         <>
           <strong className="text-ink">{archivo.name}</strong>
           <p className="text-xs mt-1">
-            Haz clic o arrastra otro para reemplazarlo
+            Haz clic o arrastra otro archivo para reemplazarlo
           </p>
         </>
       ) : (
         <>
-          <p className="font-semibold">Arrastra tu Excel o CSV aquí</p>
+          <p className="font-semibold text-ink">Arrastra tu Excel o CSV aquí</p>
           <p className="text-xs mt-1">o haz clic para seleccionarlo</p>
         </>
       )}
