@@ -263,6 +263,8 @@ export default function Notas() {
           final,
           incompleto,
           coevBloqueada,
+          pesoDocente,
+          pesoCoev,
           comentario,
           califDoc,
           rubricaDoc,
