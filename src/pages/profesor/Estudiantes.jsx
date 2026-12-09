@@ -17,6 +17,7 @@ import ResultadoPassword from '../../components/profesor/ResultadoPassword.jsx'
 import SearchIcon from '@mui/icons-material/Search'
 import LockResetIcon from '@mui/icons-material/LockReset'
 import { notificar } from '../../lib/notifications.js'
+import { scrollToTop } from '../../components/ui/ScrollToTop.jsx'
 
 export default function Estudiantes() {
   const [busqueda, setBusqueda] = useState('')
@@ -57,6 +58,7 @@ export default function Estudiantes() {
     setCopiado(false)
     try {
       setResultado(await restablecerPasswordEstudiante(estudiante.id))
+      scrollToTop()
       notificar.exito('Contraseña restablecida correctamente.')
     } catch (e) {
       const mensaje = e.message ?? 'No se pudo restablecer la contraseña.'

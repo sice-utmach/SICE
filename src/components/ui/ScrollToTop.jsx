@@ -4,6 +4,14 @@ import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 
 const UMBRAL_SCROLL = 400
 
+export function scrollToTop() {
+  window.scrollTo({
+    top: 0,
+    left: 0,
+    behavior: 'smooth'
+  })
+}
+
 export default function ScrollToTop() {
   const { pathname } = useLocation()
   const [mostrarBoton, setMostrarBoton] = useState(false)
@@ -28,11 +36,7 @@ export default function ScrollToTop() {
   }, [])
 
   function volverArriba() {
-    window.scrollTo({
-      top: 0,
-      left: 0,
-      behavior: 'smooth'
-    })
+    scrollToTop()
   }
 
   if (!mostrarBoton) return null
