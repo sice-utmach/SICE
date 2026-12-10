@@ -129,9 +129,9 @@ export default function Coevaluaciones() {
               <Interruptor
                 activo={soloFaltan}
                 onChange={setSoloFaltan}
-                etiqueta="Mostrar solo los que faltan coevaluar"
+                etiqueta="Mostrar solo los pendientes por coevaluar"
               />
-              Solo los que faltan
+              Solo los pendientes
             </label>
           </div>
 
