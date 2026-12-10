@@ -1,57 +1,56 @@
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
-import LockIcon from '@mui/icons-material/Lock'
-import RateReviewIcon from '@mui/icons-material/RateReview'
 import { Button } from '../ui/index.jsx'
 
+// Fila de un grupo en la página Coevaluar. `realizada`: ya coevaluó a todos
+// los integrantes coevaluables. Si el grupo no está habilitado, todavía no
+// expone. Si faltan algunos integrantes (p. ej. uno desbloqueado después por
+// el docente), la coevaluación es parcial.
 export default function TarjetaCoevaluacion({ grupo, realizada, onCoevaluar }) {
   const integrantes = grupo.miembros.map(m => m.nombre).join(', ')
-  // Coevaluación parcial: ya evaluó a parte del grupo y faltan integrantes
-  // (p. ej. uno desbloqueado por el docente después).
   const pendientes = grupo.pendientes ?? grupo.miembros
-  const parcial = pendientes.length > 0 && pendientes.length < grupo.miembros.length
+  const parcial =
+    pendientes.length > 0 && pendientes.length < grupo.miembros.length
+  const esperando = !realizada && !grupo.coevaluacionHabilitada
 
   return (
-    <div className="bg-white border border-black/[0.11] rounded-DEFAULT shadow-card p-5 flex flex-col h-full">
-      <p className="text-[11px] font-bold text-sice-green dark:text-emerald-300 mb-1">
-        Grupo {grupo.numero}
-      </p>
-      <h3 className="text-base mb-3 leading-snug">{grupo.tema}</h3>
-      <p className="text-xs text-ink-soft mb-1">
-        <strong>Integrantes:</strong> {integrantes || '—'}
-      </p>
-      <div className="mt-auto pt-3">
-        {realizada ? (
-          <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-sice-green-soft text-sice-green dark:text-emerald-300">
-            <CheckCircleIcon className="w-4 h-4" /> Ya coevaluado
-          </span>
-        ) : !grupo.coevaluacionHabilitada ? (
-          <div className="pt-3 border-t border-black/5 dark:border-white/5 flex flex-col gap-1.5">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-ink-soft dark:bg-slate-800 dark:text-slate-300 w-fit">
-              <LockIcon className="w-3.5 h-3.5 text-ink-soft" /> No disponible
-            </span>
-            <p className="text-[11px] text-ink-soft">
-              El docente habilitará este grupo cuando finalice su exposición.
+    <li className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 py-4 first:pt-0 last:pb-0">
+      <div className="flex items-start gap-4 min-w-0 flex-1">
+        <span
+          aria-hidden="true"
+          className={`font-cifra font-semibold text-[2.25rem] leading-[0.85] tabular-nums w-9 flex-shrink-0 ${
+            esperando
+              ? 'text-ink-soft/60 dark:text-white/30'
+              : 'text-ink/80 dark:text-white/80'
+          }`}
+        >
+          {grupo.numero}
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-ink leading-snug break-words">
+            <span className="sr-only">Grupo {grupo.numero}: </span>
+            {grupo.tema}
+          </h3>
+          <p className="text-xs text-ink-soft mt-1 leading-relaxed">
+            {integrantes || 'Sin integrantes'}
+          </p>
+          {parcial && !realizada && (
+            <p className="text-xs text-sice-amber dark:text-amber-200 mt-1 leading-relaxed">
+              Te falta coevaluar a {pendientes.map(m => m.nombre).join(', ')}.
             </p>
-          </div>
-        ) : parcial ? (
-          <div className="flex flex-col gap-1.5">
-            <p className="text-[11px] text-ink-soft">
-              Ya coevaluaste a este grupo. Falta:{' '}
-              <strong>{pendientes.map(m => m.nombre).join(', ')}</strong>
-            </p>
-            <Button className="w-full" onClick={onCoevaluar}>
-              <RateReviewIcon className="w-4 h-4" /> Coevaluar{' '}
-              {pendientes.length === 1
-                ? 'integrante pendiente'
-                : `${pendientes.length} integrantes pendientes`}
-            </Button>
-          </div>
-        ) : (
-          <Button className="w-full" onClick={onCoevaluar}>
-            <RateReviewIcon className="w-4 h-4" /> Coevaluar este grupo
-          </Button>
-        )}
+          )}
+        </div>
       </div>
-    </div>
+
+      {!realizada && !esperando && (
+        <div className="flex-shrink-0 pl-[3.25rem] sm:pl-0">
+          <Button onClick={onCoevaluar} className="w-full sm:w-auto">
+            {parcial
+              ? pendientes.length === 1
+                ? 'Coevaluar al integrante pendiente'
+                : `Coevaluar a ${pendientes.length} pendientes`
+              : `Coevaluar al grupo ${grupo.numero}`}
+          </Button>
+        </div>
+      )}
+    </li>
   )
 }

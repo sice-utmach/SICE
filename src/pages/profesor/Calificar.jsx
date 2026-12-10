@@ -12,9 +12,13 @@ import {
   obtenerCalificacionesDocente,
   guardarCalificacionDocente
 } from '../../lib/data.js'
-import RubricaForm, { calcularPuntaje } from '../../components/evaluacion/RubricaForm.jsx'
+import RubricaForm, {
+  calcularPuntaje,
+  contarRespondidos,
+  irAlPrimerPendiente
+} from '../../components/evaluacion/RubricaForm.jsx'
+import BarraRubrica from '../../components/evaluacion/BarraRubrica.jsx'
 import {
-  Eyebrow,
   Aviso,
   Button,
   Campo,
@@ -53,6 +57,7 @@ export default function Calificar() {
   const [calificacionRolAnterior, setCalificacionRolAnterior] =
     useState(null)
   const [configuracionAplicada, setConfiguracionAplicada] = useState(true)
+  const [resaltarPendientes, setResaltarPendientes] = useState(false)
 
   // Nombre del estudiante — lo recuperamos del state o lo mostramos como ID
   const nombreEstudiante = state?.nombreEstudiante ?? estudianteId
@@ -116,9 +121,10 @@ export default function Calificar() {
       seleccionadas
     )
     if (!completo) {
-      const mensaje = 'Falta seleccionar una opción en algún criterio.'
-      setError(mensaje)
+      const mensaje = 'Falta elegir un nivel en los criterios marcados.'
+      setResaltarPendientes(true)
       notificar.aviso(mensaje)
+      irAlPrimerPendiente()
       return
     }
 
@@ -146,102 +152,97 @@ export default function Calificar() {
     }
   }
 
-  const completo = rubrica?.rubrica_categorias.every(cat =>
-    cat.rubrica_criterios.every(crit => seleccionadas.has(crit.id))
-  )
-
   if (cargando) return <LoadingSkeleton variant="calificar" rol={rolGrupo} />
   if (error && !rubrica) return <Aviso variant="red">{error}</Aviso>
 
   const max = rubrica ? puntajeMaximo(rubrica) : 0
   const pts = rubrica ? calcularPuntaje(rubrica, seleccionadas) : 0
 
+  const { respondidos, total } = contarRespondidos(rubrica, seleccionadas)
+  const rolTexto = rolGrupo === 'evaluador' ? 'evaluador' : 'expositor'
+
   return (
     <div>
-      {/* Breadcrumb */}
       <VolverLink onClick={() => navigate(-1)} />
 
-      {/* Encabezado */}
       <div className="mb-6">
-        <Eyebrow>
-          {hemisemestreNombre} · Grupo {grupoNumero}
-          {rolGrupo
-            ? ` · ${rolGrupo === 'evaluador' ? 'Evaluador' : 'Expositor'}`
-            : ''}
-        </Eyebrow>
         <h1 className="leading-tight">{nombreEstudiante}</h1>
-        {tema && <p className="text-sm text-ink-soft mt-1">Tema: {tema}</p>}
+        <p className="text-sm text-ink-soft mt-1">
+          {[
+            grupoNumero != null && `Grupo ${grupoNumero}`,
+            rolGrupo && rolTexto,
+            hemisemestreNombre
+          ]
+            .filter(Boolean)
+            .join(', ')}
+        </p>
+        {tema && (
+          <p className="text-sm text-ink-mid mt-1 max-w-[70ch]">{tema}</p>
+        )}
       </div>
-
-      {/* {rubrica?.nota_especial && <Aviso>{rubrica.nota_especial}</Aviso>} */}
 
       {error && <Aviso variant="red">{error}</Aviso>}
       {calificacionRolAnterior && (
         <Aviso variant="amber">
-          Este estudiante ya fue calificado con el rol{' '}
+          Este estudiante ya tiene una calificación como{' '}
           {calificacionRolAnterior.tipo === 'CALIF_EVALUADOR'
-            ? 'Evaluador'
-            : 'Expositor'}{' '}
-          ({calificacionRolAnterior.puntaje} pts). Esa nota y su rúbrica se
-          conservarán; esta calificación se guardará por separado para el rol
-          actual.
+            ? 'evaluador'
+            : 'expositor'}{' '}
+          ({calificacionRolAnterior.puntaje} pts). Esa nota se conserva con su
+          rúbrica; esta calificación se guarda aparte para el rol actual.
         </Aviso>
       )}
       {!configuracionAplicada && !exito && (
         <Aviso>
-          Esta es la primera evaluación del hemisemestre. Al guardarla, las
+          Es la primera calificación del hemisemestre. Al guardarla, las
           rúbricas, las ponderaciones y la coevaluación de este hemisemestre
-          quedarán fijas.
+          quedan fijas.
         </Aviso>
       )}
       {exito && <Aviso variant="green">Calificación guardada.</Aviso>}
 
-      <div className="bg-white dark:bg-slate-800 border border-black/[0.11] dark:border-white/10 rounded-DEFAULT shadow-card p-5 md:p-6">
+      <div className="bg-white dark:bg-slate-800 border border-blue-900/[0.09] dark:border-white/10 rounded-DEFAULT shadow-card px-5 py-6 md:px-7 mb-5">
         {rubrica && (
           <RubricaForm
             rubrica={rubrica}
             seleccionadas={seleccionadas}
+            resaltarPendientes={resaltarPendientes}
             onCambio={(critId, opId) =>
               setSeleccionadas(prev => new Map(prev).set(critId, opId))
             }
           />
         )}
 
-        {/* Campo de retroalimentación */}
-        <div className="mt-6 pt-5 border-t border-black/[0.08] dark:border-white/10">
+        <div className="mt-8 pt-6 border-t border-black/[0.08] dark:border-white/10">
           <Campo label="Retroalimentación para el estudiante">
             <Textarea
               value={comentario}
               onChange={e => setComentario(e.target.value)}
-              placeholder="Observaciones generales, fortalezas, puntos a mejorar…"
+              placeholder="Fortalezas, aspectos a mejorar, observaciones generales…"
               rows={3}
             />
           </Campo>
         </div>
-
-        {/* Barra de acción */}
-        <div className="sticky bottom-0 bg-sidebar rounded-sm px-5 py-3.5 mt-5 flex justify-between items-center gap-4 flex-wrap shadow-md">
-          <div>
-            <span className="font-display text-2xl font-bold text-gold-dim">
-              {pts}
-            </span>
-            <span className="text-white/45 text-xs ml-1">
-              / {max} pts{!completo ? ' · faltan criterios' : ''}
-            </span>
-          </div>
-          <Button onClick={handleGuardar} disabled={guardando || exito}>
-            {guardando ? (
-              <>
-                <Spinner className="w-4 h-4" /> Guardando…
-              </>
-            ) : (
-              <>
-                <SaveIcon className="w-4 h-4" /> Guardar calificación
-              </>
-            )}
-          </Button>
-        </div>
       </div>
+
+      <BarraRubrica
+        respondidos={respondidos}
+        total={total}
+        puntaje={pts}
+        maximo={max}
+      >
+        <Button onClick={handleGuardar} disabled={guardando || exito}>
+          {guardando ? (
+            <>
+              <Spinner className="w-4 h-4" /> Guardando…
+            </>
+          ) : (
+            <>
+              <SaveIcon className="w-4 h-4" /> Guardar calificación
+            </>
+          )}
+        </Button>
+      </BarraRubrica>
     </div>
   )
 }

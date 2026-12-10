@@ -1,5 +1,5 @@
-import { puntajeMaximo } from '../../lib/rubricas.js'
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
+// Rúbrica de evaluación: categorías → criterios → niveles (opciones).
+// Cada criterio se muestra como una lista vertical de niveles con su puntaje.
 
 function obtenerOpcionSeleccionadaId(seleccionadas, criterioId) {
   if (!seleccionadas) return undefined
@@ -9,29 +9,79 @@ function obtenerOpcionSeleccionadaId(seleccionadas, criterioId) {
   return seleccionadas[criterioId] ?? seleccionadas[String(criterioId)]
 }
 
+const maximoCriterio = crit =>
+  Math.max(...crit.rubrica_opciones.map(o => Number(o.puntos)), 0)
+
+function Nivel({ op, marcada, soloLectura, nombre, onElegir }) {
+  const forma = 'flex-row items-baseline gap-3 px-3 py-2.5'
+
+  const puntos = (
+    <span
+      className="font-cifra font-semibold tabular-nums leading-none flex-shrink-0 text-[1.2rem] w-7"
+    >
+      {Number(op.puntos)}
+    </span>
+  )
+  const etiqueta = (
+    <span className="text-sm leading-snug break-words">
+      {op.etiqueta}
+    </span>
+  )
+
+  if (soloLectura) {
+    return (
+      <div
+        className={`flex rounded-sm border ${forma} ${
+          marcada
+            ? 'bg-gold-soft border-gold/50 text-ink dark:bg-blue-400/15 dark:border-blue-400/50 [&>span:first-child]:text-gold dark:[&>span:first-child]:text-blue-300'
+            : 'border-black/[0.06] dark:border-white/[0.06] text-ink-soft opacity-60'
+        }`}
+      >
+        {puntos}
+        {etiqueta}
+        {marcada && <span className="sr-only">(nivel elegido)</span>}
+      </div>
+    )
+  }
+
+  return (
+    <label
+      className={`flex cursor-pointer rounded-sm border transition-colors duration-150 motion-reduce:transition-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold/60 has-[:focus-visible]:ring-offset-1 dark:has-[:focus-visible]:ring-offset-slate-800 ${forma} ${
+        marcada
+          ? 'bg-gold border-gold text-white dark:bg-blue-500 dark:border-blue-500'
+          : 'bg-white dark:bg-white/[0.03] border-ink/15 dark:border-white/15 text-ink hover:border-gold/60 hover:bg-gold-soft/40 dark:hover:bg-white/[0.06]'
+      }`}
+    >
+      <input
+        type="radio"
+        name={nombre}
+        value={op.id}
+        checked={marcada}
+        onChange={onElegir}
+        className="sr-only"
+      />
+      {puntos}
+      {etiqueta}
+    </label>
+  )
+}
+
 // seleccionadas: Map<criterioId, opcionId> | Object { [criterioId]: opcionId }
 // onCambio: (criterioId, opcionId) => void
+// resaltarPendientes: marca los criterios sin responder (tras intentar guardar)
 export default function RubricaForm({
   rubrica,
   seleccionadas,
   onCambio,
   prefijo = '',
-  soloLectura = false
+  soloLectura = false,
+  resaltarPendientes = false
 }) {
-  // const max = puntajeMaximo(rubrica)
-  // const puntajeActual = calcularPuntaje(rubrica, seleccionadas)
-  // const completo = rubrica.rubrica_categorias.every(cat =>
-  //   cat.rubrica_criterios.every(crit =>
-  //     Boolean(obtenerOpcionSeleccionadaId(seleccionadas, crit.id))
-  //   )
-  // )
-
   return (
-    <div>
+    <div className="space-y-8">
       {rubrica.rubrica_categorias.map(cat => {
         const pesoCat = cat.rubrica_criterios.reduce(
-          (a, c) =>
-            a + Math.max(...c.rubrica_opciones.map(o => Number(o.puntos)), 0),
+          (a, c) => a + maximoCriterio(c),
           0
         )
         const puntajeCat = cat.rubrica_criterios.reduce((a, c) => {
@@ -41,123 +91,80 @@ export default function RubricaForm({
         }, 0)
 
         return (
-          <div key={cat.id} className="mb-6 last:mb-0">
-            <div className="flex justify-between items-baseline border-b-2 border-ink dark:border-white/40 pb-1.5 mb-4">
-              <h4 className="font-display text-base font-bold">{cat.nombre}</h4>
-              <span className="text-xs text-ink-soft font-semibold">
-                {soloLectura ? `${puntajeCat} / ${pesoCat} pts` : `${pesoCat} pts`}
+          <section key={cat.id}>
+            <div className="flex justify-between items-baseline gap-3 pb-2 mb-5 border-b border-ink/15 dark:border-white/15">
+              <h3 className="text-base">{cat.nombre}</h3>
+              <span className="text-sm text-ink-soft whitespace-nowrap">
+                <span className="font-cifra font-semibold text-lg text-ink tabular-nums">
+                  {puntajeCat}
+                </span>{' '}
+                de {pesoCat} pts
               </span>
             </div>
 
-            {cat.rubrica_criterios.map((crit, idx, arr) => {
-              const opSeleccionadaId = obtenerOpcionSeleccionadaId(
-                seleccionadas,
-                crit.id
-              )
-              const opSeleccionada = crit.rubrica_opciones.find(
-                o => o.id === opSeleccionadaId
-              )
+            <div className="space-y-6">
+              {cat.rubrica_criterios.map(crit => {
+                const opSeleccionadaId = obtenerOpcionSeleccionadaId(
+                  seleccionadas,
+                  crit.id
+                )
+                const opSeleccionada = crit.rubrica_opciones.find(
+                  o => o.id === opSeleccionadaId
+                )
+                const pendiente =
+                  resaltarPendientes && !soloLectura && !opSeleccionada
+                const opciones = crit.rubrica_opciones
+                const idNombre = `${prefijo}crit_${crit.id}_nombre`
 
-              return (
-                <div
-                  key={crit.id}
-                  className={`mb-4 pb-4 ${
-                    idx < arr.length - 1
-                      ? 'border-b border-dashed border-black/10 dark:border-white/10'
-                      : ''
-                  }`}
-                >
-                  <div className="flex justify-between items-baseline gap-2 mb-1">
-                    <p className="text-sm font-semibold">{crit.nombre}</p>
-                    {/* {soloLectura && (
-                      <span
-                        className={`text-xs font-bold whitespace-nowrap ${
-                          opSeleccionada
-                            ? 'text-sice-green dark:text-emerald-400'
-                            : 'text-ink-soft'
-                        }`}
+                return (
+                  <div
+                    key={crit.id}
+                    data-criterio-pendiente={pendiente ? '' : undefined}
+                    className={
+                      pendiente
+                        ? '-mx-3 px-3 py-3 rounded-sm border-l-[3px] border-sice-amber/70 bg-sice-amber-soft/60 dark:border-amber-300/70 dark:bg-amber-300/[0.07] scroll-mt-6'
+                        : 'scroll-mt-6'
+                    }
+                  >
+                    <div className="flex justify-between items-baseline gap-3 mb-1">
+                      <p
+                        id={idNombre}
+                        className="text-sm font-semibold text-ink"
                       >
-                        {opSeleccionada ? `${opSeleccionada.puntos} pts` : '—'}
-                      </span>
-                    )} */}
-                  </div>
-                  {crit.observacion && (
-                    <p className="text-xs text-ink-soft mb-2.5 leading-relaxed">
-                      {crit.observacion}
-                    </p>
-                  )}
-                  <div className="flex flex-col gap-1.5">
-                    {crit.rubrica_opciones.map(op => {
-                      const marcada = opSeleccionadaId === op.id
-                      return soloLectura ? (
-                        <div
+                        {crit.nombre}
+                      </p>
+                      {pendiente && (
+                        <span className="text-xs font-semibold text-sice-amber dark:text-amber-200 whitespace-nowrap">
+                          Sin responder
+                        </span>
+                      )}
+                    </div>
+                    {crit.observacion && (
+                      <p className="text-xs text-ink-soft leading-relaxed max-w-[75ch]">
+                        {crit.observacion}
+                      </p>
+                    )}
+                    <div
+                      role={soloLectura ? undefined : 'radiogroup'}
+                      aria-labelledby={soloLectura ? undefined : idNombre}
+                      className="mt-2.5 flex flex-col gap-1.5"
+                    >
+                      {opciones.map(op => (
+                        <Nivel
                           key={op.id}
-                          className={`
-                            flex items-center gap-2.5 p-2.5 rounded-sm border text-sm transition-colors select-none
-                            ${
-                              marcada
-                                ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-sice-green/60 text-ink dark:text-slate-100 font-medium ring-1 ring-sice-green/30'
-                                : 'border-black/5 dark:border-white/5 opacity-55 bg-white/40 dark:bg-slate-800/40 text-ink-soft dark:text-slate-400'
-                            }
-                          `}
-                        >
-                          {marcada ? (
-                            <CheckCircleIcon className="w-4 h-4 text-sice-green dark:text-emerald-400 flex-shrink-0" />
-                          ) : (
-                            <span className="w-4 h-4 rounded-full border border-black/20 dark:border-white/20 flex-shrink-0 inline-block" />
-                          )}
-                          <span className="flex-1 leading-snug">
-                            {op.etiqueta}
-                          </span>
-                          <span
-                            className={`text-xs font-bold flex-shrink-0 pl-2 ${
-                              marcada
-                                ? 'text-sice-green dark:text-emerald-400'
-                                : 'text-ink-soft'
-                            }`}
-                          >
-                            {op.puntos} pts
-                          </span>
-                        </div>
-                      ) : (
-                        <label
-                          key={op.id}
-                          className={`
-                            flex items-center gap-2.5 p-2.5 rounded-sm border text-sm cursor-pointer
-                            transition-colors
-                            ${
-                              marcada
-                                ? 'bg-sice-green-soft border-sice-green/40'
-                                : 'border-black/10 dark:border-white/20 hover:border-gold/60'
-                            }
-                          `}
-                        >
-                          <input
-                            type="radio"
-                            name={`${prefijo}crit_${crit.id}`}
-                            value={op.id}
-                            checked={marcada}
-                            onChange={() => onCambio && onCambio(crit.id, op.id)}
-                            className="mt-0.5 accent-gold flex-shrink-0"
-                          />
-                          <span className="flex-1 leading-snug">
-                            {op.etiqueta}
-                          </span>
-                          <span
-                            className={`text-xs font-bold flex-shrink-0 pl-2 ${
-                              marcada ? 'text-sice-green dark:text-emerald-400' : 'text-ink-soft'
-                            }`}
-                          >
-                            {op.puntos} pts
-                          </span>
-                        </label>
-                      )
-                    })}
+                          op={op}
+                          marcada={opSeleccionadaId === op.id}
+                          soloLectura={soloLectura}
+                          nombre={`${prefijo}crit_${crit.id}`}
+                          onElegir={() => onCambio && onCambio(crit.id, op.id)}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          </section>
         )
       })}
     </div>
@@ -175,4 +182,31 @@ export function calcularPuntaje(rubrica, seleccionadas) {
     })
   )
   return total
+}
+
+// { respondidos, total } de criterios de una rúbrica.
+export function contarRespondidos(rubrica, seleccionadas) {
+  let respondidos = 0
+  let total = 0
+  rubrica?.rubrica_categorias.forEach(cat =>
+    cat.rubrica_criterios.forEach(crit => {
+      total++
+      const opcionId = obtenerOpcionSeleccionadaId(seleccionadas, crit.id)
+      if (opcionId && crit.rubrica_opciones.some(o => o.id === opcionId))
+        respondidos++
+    })
+  )
+  return { respondidos, total }
+}
+
+// Lleva la vista al primer criterio sin responder.
+export function irAlPrimerPendiente() {
+  requestAnimationFrame(() => {
+    const reducir = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+    document
+      .querySelector('[data-criterio-pendiente]')
+      ?.scrollIntoView({ behavior: reducir ? 'auto' : 'smooth', block: 'center' })
+  })
 }

@@ -211,61 +211,47 @@ function tipoRubrica(prefijo, rol) {
 // Equivalente a <RubricaForm>
 function RubricaSkeleton({ tipo }) {
   return (
-    <div>
+    <div className="space-y-8">
       {RUBRICAS[tipo].map((criterios, c) => (
-        <div key={c} className="mb-6 last:mb-0">
-          <div className="flex justify-between items-center border-b-2 border-black/15 dark:border-white/20 pb-1.5 mb-4">
+        <div key={c}>
+          <div className="flex justify-between items-center pb-2 mb-5 border-b border-black/15 dark:border-white/15">
             <Linea className="text-base" ancho="9rem" />
-            <Linea className="text-xs" ancho="2.5rem" />
+            <Linea className="text-lg" ancho="5rem" />
           </div>
-          {criterios.map(({ obs, opciones, largas = 0 }, i) => (
-            <div
-              key={i}
-              className={`mb-4 pb-4 ${
-                i < criterios.length - 1
-                  ? 'border-b border-dashed border-black/10 dark:border-white/10'
-                  : ''
-              }`}
-            >
-              <Linea className="text-sm mb-1" ancho="16rem" />
-              <Parrafo
-                className="text-xs mb-2.5 leading-relaxed"
-                lineas={obs}
-              />
-              <div className="flex flex-col gap-1.5">
-                {rango(opciones).map(o => (
-                  <div
-                    key={o}
-                    className="flex items-center gap-2.5 p-2.5 rounded-sm border border-black/10 dark:border-white/20 text-sm"
-                  >
-                    <Bloque className="w-3.5 h-3.5" radio="50%" />
-                    <Parrafo
-                      className="flex-1 min-w-0 leading-snug"
-                      lineas={o < largas ? [2, 2, 1] : [1, 1, 1]}
-                      ancho={
-                        o < largas ? '22rem' : o % 2 ? '7rem' : '5rem'
-                      }
+          <div className="space-y-6">
+            {criterios.map(({ obs, opciones, largas = 0 }, i) => (
+              <div key={i}>
+                <Linea className="text-sm mb-1" ancho="16rem" />
+                <Parrafo className="text-xs leading-relaxed" lineas={obs} />
+                <div className="mt-2.5 flex flex-col gap-1.5">
+                  {rango(opciones).map(o => (
+                    <Bloque
+                      key={o}
+                      className={`w-full ${o < largas ? 'h-[44px]' : 'h-[42px]'}`}
+                      radio="6px"
                     />
-                    <Bloque className="w-10 h-3" radio="4px" />
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       ))}
     </div>
   )
 }
 
-// Barra inferior fija de los formularios de rúbrica
+// Barra inferior fija de los formularios de rúbrica (BarraRubrica)
 function BarraAccionSkeleton({ className = '', anchoBoton, children }) {
   return (
     <div
-      className={`sticky bottom-0 bg-sidebar rounded-sm px-5 py-3.5 flex justify-between items-center gap-4 shadow-md ${className}`}
+      className={`sticky bottom-0 bg-sidebar rounded-sm shadow-md overflow-hidden ${className}`}
     >
-      {children}
-      <Boton icono className={anchoBoton} {...SOBRE_OSCURO} />
+      <div className="h-1 bg-white/10" />
+      <div className="px-5 py-3 flex flex-wrap justify-between items-center gap-4">
+        {children}
+        <Boton icono className={`ml-auto ${anchoBoton}`} {...SOBRE_OSCURO} />
+      </div>
     </div>
   )
 }
@@ -357,35 +343,40 @@ export function GruposSkeleton({ asignacionAutonoma = true }) {
   )
 }
 
-export function PendientesSkeleton({ filas = 8 }) {
+export function PendientesSkeleton() {
   return (
-    <div role="status" aria-label="Cargando pendientes">
-      <CabeceraSkeleton
-        anchoTitulo="10rem"
-        anchoDescripcion="12rem"
-        lineas={[1, 1, 1]}
-      />
-      <Tabla headers={['Grupo', 'Estudiante', 'Rol', '']}>
-        {rango(filas).map(i => (
-          <FilaTabla key={i} hover={false}>
-            <CeldaTabla>
-              <Linea ancho="3.5rem" />
-            </CeldaTabla>
-            <CeldaTabla className="w-1/2">
-              <Parrafo
-                className="text-sm max-w-[11rem]"
-                lineas={[3, 1, 1]}
-              />
-            </CeldaTabla>
-            <CeldaTabla>
-              <Linea ancho="4rem" />
-            </CeldaTabla>
-            <CeldaTabla>
-              <Boton size="sm" className="w-[74px]" />
-            </CeldaTabla>
-          </FilaTabla>
-        ))}
-      </Tabla>
+    <div className="max-w-4xl" role="status" aria-label="Cargando pendientes">
+      <div className="mb-7">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="10rem" />
+        <Linea className="text-sm mt-1" ancho="9rem" />
+      </div>
+      <div className="mb-8">
+        <Linea className="text-[1.75rem] leading-none mb-3" ancho="16rem" />
+        <Bloque className="w-full h-4" radio="3px" />
+        <Linea className="text-xs mt-1" ancho="100%" />
+      </div>
+      {rango(3).map(g => (
+        <div key={g} className={`${TARJETA} px-5 py-5 md:px-7 mb-4`}>
+          <div className="flex items-start gap-4 mb-3">
+            <Bloque className="w-6 h-8 flex-shrink-0" radio="4px" />
+            <div className="flex-1 min-w-0">
+              <Linea className="text-sm" ancho="16rem" />
+              <Linea className="text-xs mt-1" ancho="7rem" />
+            </div>
+          </div>
+          <div className="sm:pl-[3.25rem] divide-y divide-black/[0.07] dark:divide-white/10">
+            {rango(2).map(f => (
+              <div key={f} className="flex items-center gap-3 py-2.5 last:pb-0">
+                <div className="flex-1 min-w-0">
+                  <Linea className="text-sm" ancho="12rem" />
+                  <Linea className="text-xs" ancho="5rem" />
+                </div>
+                <Boton size="sm" className="w-[78px]" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -394,24 +385,20 @@ export function CalificarSkeleton({ rol }) {
   return (
     <div role="status" aria-label="Cargando rúbrica de calificación">
       <VolverSkeleton />
-      <CabeceraSkeleton
-        className="mb-6"
-        interlineado="leading-tight"
-        anchoDescripcion="18rem"
-        lineas={[1, 1, 1]}
-      />
-      <div className={`${TARJETA} p-5 md:p-6`}>
+      <div className="mb-6">
+        <Linea className="text-[1.75rem] leading-tight" ancho="16rem" />
+        <Linea className="text-sm mt-1" ancho="14rem" />
+        <Linea className="text-sm mt-1" ancho="20rem" />
+      </div>
+      <div className={`${TARJETA} px-5 py-6 md:px-7 mb-5`}>
         <RubricaSkeleton tipo={tipoRubrica('CALIF', rol)} />
-        <div className="mt-6 pt-5 border-t border-black/[0.08] dark:border-white/10">
+        <div className="mt-8 pt-6 border-t border-black/[0.08] dark:border-white/10">
           <CampoSkeleton ancho="13rem" altura="h-[90px]" />
         </div>
-        <BarraAccionSkeleton
-          className="mt-5 flex-wrap"
-          anchoBoton="w-[190px]"
-        >
-          <Bloque className="w-[149px] h-8" {...SOBRE_OSCURO} />
-        </BarraAccionSkeleton>
       </div>
+      <BarraAccionSkeleton anchoBoton="w-[190px]">
+        <Bloque className="w-[220px] h-7" radio="4px" {...SOBRE_OSCURO} />
+      </BarraAccionSkeleton>
     </div>
   )
 }
@@ -440,110 +427,93 @@ export function AutoevaluacionSkeleton({ rol }) {
 
 export function CoevaluacionesSkeleton({ filas = 8 }) {
   return (
-    <div role="status" aria-label="Cargando seguimiento de coevaluaciones">
-      <CabeceraSkeleton
-        anchoTitulo="24rem"
-        lineasTitulo={[2, 1, 1]}
-        lineas={[2, 2, 1]}
-      />
-      <StatsSkeleton
-        className="grid-cols-2 md:grid-cols-3 mb-6"
-        etiquetas={[
-          [1, 1, 1],
-          [1, 1, 1],
-          [1, 1, 1]
-        ]}
-      />
-      <Tabla headers={['Estudiante', 'Grupo', 'Estado', '']}>
-        {rango(filas).flatMap(i => [
-          <FilaTabla key={i} hover={false}>
-            <CeldaTabla className="w-1/2">
-              <Parrafo
-                className="text-sm max-w-[11rem]"
-                lineas={[3, 2, 1]}
-              />
-            </CeldaTabla>
-            <CeldaTabla>
-              <Linea ancho="3.5rem" />
-            </CeldaTabla>
-            <CeldaTabla>
-              <Etiqueta className="w-[68px]" />
-            </CeldaTabla>
-            <CeldaTabla className="text-right">
-              <div className="h-8 flex items-center justify-end">
-                <Bloque className="w-5 h-5" radio="4px" />
-              </div>
-            </CeldaTabla>
-          </FilaTabla>,
-          // Fila de detalle contraída, igual que en la página
-          <FilaTabla
-            key={`${i}-detalle`}
-            hover={false}
-            className="opacity-0 !border-0"
-            aria-hidden
-          >
-            <CeldaTabla colSpan={4} className="p-0" />
-          </FilaTabla>
-        ])}
-      </Tabla>
+    <div className="max-w-4xl" role="status" aria-label="Cargando seguimiento de coevaluaciones">
+      <div className="mb-7">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="22rem" />
+        <Linea className="text-sm mt-1" ancho="9rem" />
+        <Parrafo
+          className="text-sm leading-relaxed mt-3 max-w-[64ch]"
+          lineas={[2, 1, 1]}
+        />
+      </div>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        <div className="min-w-[16rem] flex-1 max-w-xl">
+          <Linea className="text-[1.75rem] leading-none mb-3" ancho="18rem" />
+          <Bloque className="w-full h-4" radio="3px" />
+        </div>
+        <Linea className="text-sm" ancho="11rem" />
+      </div>
+      <div className={`${TARJETA} overflow-hidden`}>
+        <div className="flex gap-6 px-5 md:px-6 py-3 border-b border-black/[0.08] dark:border-white/10">
+          <Linea className="text-xs flex-1" ancho="5rem" />
+          <Linea className="text-xs w-20" ancho="3rem" />
+          <Linea className="text-xs flex-1" ancho="3rem" />
+        </div>
+        <div className="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
+          {rango(filas).map(i => (
+            <div key={i} className="flex items-center gap-6 px-5 md:px-6 py-3">
+              <Linea className="text-sm flex-1" ancho="12rem" />
+              <Linea className="text-base w-20" ancho="1rem" />
+              <Linea className="text-sm flex-1" ancho="7rem" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
 
 export function EstudiantesSkeleton() {
   return (
-    <div role="status" aria-label="Cargando directorio de estudiantes">
-      <CabeceraSkeleton
-        anchoEyebrow="6rem"
-        anchoTitulo="22rem"
-        lineasTitulo={[2, 1, 1]}
-        lineas={[2, 1, 1]}
-      />
-      <Panel>
-        <div className="flex flex-col sm:flex-row gap-3 items-end">
-          <CampoSkeleton className="flex-1 w-full" ancho="11rem" />
-          <Boton icono className="w-[108px]" />
+    <div className="max-w-4xl" role="status" aria-label="Cargando estudiantes">
+      <div className="mb-7">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="20rem" />
+        <Parrafo
+          className="text-sm leading-relaxed mt-3 max-w-[64ch]"
+          lineas={[4, 2, 2]}
+        />
+      </div>
+      <div className="flex gap-2 mb-6">
+        <Bloque className="flex-1 h-[42px]" radio="6px" />
+        <Boton className="w-[84px]" />
+      </div>
+      <div className={`${TARJETA} overflow-hidden`}>
+        <div className="px-5 md:px-7 py-4 border-b border-black/[0.07] dark:border-white/10 flex items-center justify-between">
+          <Linea className="text-base" ancho="7rem" />
+          <Linea className="text-lg" ancho="6rem" />
         </div>
-      </Panel>
-      <Panel className="p-0 overflow-hidden">
-        <div className="px-5 md:px-6 py-4 border-b border-black/[0.07] flex items-center justify-between">
-          <Linea className="text-[1.35rem] leading-[1.2]" ancho="120px" />
-          <Linea className="text-xs" ancho="76px" />
-        </div>
-        {/* La página carga la lista con un spinner: se muestra el mismo */}
         <div className="flex items-center justify-center gap-2 py-12 text-sm text-ink-soft">
           <Spinner className="w-4 h-4" /> Cargando estudiantes…
         </div>
-      </Panel>
+      </div>
     </div>
   )
 }
 
 export function ReportesSkeleton() {
   return (
-    <div role="status" aria-label="Cargando reportes">
-      <CabeceraSkeleton anchoTitulo="20rem" lineas={[2, 1, 1]} />
-      <Panel>
-        <div className="flex flex-col gap-5">
-          <div>
-            <Linea className="text-lg" ancho="12rem" />
-            <Parrafo className="text-sm mt-1" lineas={[5, 4, 2]} />
+    <div className="max-w-4xl" role="status" aria-label="Cargando reportes">
+      <div className="mb-7">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="14rem" />
+        <Parrafo
+          className="text-sm leading-relaxed mt-3 max-w-[64ch]"
+          lineas={[3, 2, 2]}
+        />
+      </div>
+      <Linea className="text-base mb-3" ancho="9rem" />
+      <div className="grid gap-3 sm:grid-cols-2 mb-8">
+        {rango(2).map(i => (
+          <div key={i} className={`${TARJETA} px-5 py-4`}>
+            <Linea className="text-sm" ancho="10rem" />
+            <Linea className="text-sm mt-3" ancho="100%" />
+            <Linea className="text-sm mt-2" ancho="100%" />
           </div>
-          <CampoSkeleton
-            className="max-w-md"
-            ancho="6rem"
-            altura="h-[43px]"
-          />
-          <div className="flex flex-col sm:flex-row gap-2 sm:self-start">
-            <Boton icono className="w-full sm:w-[165px]" />
-            <Boton icono className="w-full sm:w-[216px]" />
-          </div>
-        </div>
-      </Panel>
-      {/* Aviso */}
-      <div className="border border-black/10 dark:border-white/10 bg-surface flex items-center gap-3 rounded-sm px-4 py-3 text-sm leading-relaxed mb-4">
-        <Bloque className="w-6 h-6" radio="4px" />
-        <Parrafo className="flex-1 min-w-0" lineas={[3, 2, 1]} />
+        ))}
+      </div>
+      <div className={`${TARJETA} px-5 py-6 md:px-7`}>
+        <Linea className="text-base" ancho="9rem" />
+        <Bloque className="mt-4 w-full max-w-[30rem] h-[38px]" radio="6px" />
+        <Boton icono className="mt-5 w-full sm:w-[170px]" />
       </div>
     </div>
   )
@@ -702,6 +672,19 @@ export function AdminFinalizarSkeleton() {
 // Estudiante
 // ============================================================
 
+function CabeceraEstudianteSkeleton({ anchoTitulo = '9rem', lineas = [3, 2, 2] }) {
+  return (
+    <>
+      <Linea className="text-[1.75rem] leading-[1.2]" ancho={anchoTitulo} />
+      <Linea className="text-sm mt-1" ancho="14rem" />
+      <Parrafo
+        className="text-sm leading-relaxed mt-3 max-w-[64ch]"
+        lineas={lineas}
+      />
+    </>
+  )
+}
+
 export function MiGrupoSkeleton({
   conAsignacion = true,
   abierta = true,
@@ -709,65 +692,47 @@ export function MiGrupoSkeleton({
 }) {
   return (
     <div role="status" aria-label="Cargando asignación de grupos">
-      <CabeceraSkeleton
-        lineas={abierta ? [4, 3, 2] : [1, 1, 1]}
-        anchoDescripcion={abierta ? undefined : '24rem'}
-      />
+      <div className="mb-7">
+        <CabeceraEstudianteSkeleton />
+      </div>
 
-      {conAsignacion && (
-        <Panel>
-          <Linea className="text-xs" ancho="9rem" />
-          <div className="flex flex-wrap items-center gap-2 mt-2">
-            <Linea className="text-base" ancho="58px" />
-            <Etiqueta className="w-[75px]" />
-          </div>
-        </Panel>
-      )}
+      <div className="mb-8 flex items-center gap-5 border-l-[3px] border-black/10 dark:border-white/15 pl-5 py-1">
+        {conAsignacion && <Bloque className="w-8 h-[3.2rem]" radio="4px" />}
+        <div className="flex-1 min-w-0">
+          <Linea className="text-base" ancho="20rem" />
+          {conAsignacion && <Linea className="text-sm mt-0.5" ancho="14rem" />}
+        </div>
+      </div>
 
       {conAplicarAmbos && (
-        <div className="flex items-center gap-2 mb-4">
-          <Bloque className="w-4 h-4" radio="3px" />
+        <div className="flex items-center gap-3 mb-5">
+          <Bloque className="w-11 h-6" radio="999px" />
           <Linea className="text-sm" ancho="250px" />
         </div>
       )}
 
       {/* TarjetaAsignacionGrupo */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {rango(4).map(g => (
-          <Panel key={g} className="flex flex-col h-full">
-            <Linea className="text-[11px] mb-1" ancho="40px" />
-            <Parrafo
-              className="text-base leading-snug mb-3"
-              lineas={[1, 2, 1]}
-              ancho="75%"
-            />
-            <div className="flex flex-col gap-1.5 mb-4">
+          <div key={g} className={`${TARJETA} p-5 md:p-6 flex flex-col h-full`}>
+            <div className="flex items-start gap-4 mb-4">
+              <Bloque className="w-6 h-[2.2rem]" radio="4px" />
+              <div className="flex-1 min-w-0">
+                <Linea className="text-base leading-snug" ancho="80%" />
+                <Linea className="text-xs mt-1" ancho="9rem" />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1 mb-4">
               {rango(4).map(m => (
-                <div
-                  key={m}
-                  className="flex flex-wrap items-center gap-2 bg-surface rounded-sm px-3 py-2"
-                >
-                  <Linea
-                    className="flex-1 min-w-[140px] text-sm"
-                    ancho="10rem"
-                  />
-                  <div className="ml-auto flex flex-wrap items-center gap-2">
-                    <Etiqueta className="w-[75px]" />
-                    {m === 0 && <Etiqueta className="w-[49px]" />}
-                  </div>
-                </div>
+                <Bloque key={m} className="w-full h-9" radio="6px" />
               ))}
             </div>
             {abierta && (
-              <div className="border-t border-black/10 pt-3 mt-auto">
-                <div className="flex flex-wrap items-center gap-4">
-                  <Bloque className="w-[101px] h-[41px]" />
-                  <Linea className="text-xs" ancho="62px" />
-                  <Boton size="sm" className="w-[147px]" />
-                </div>
+              <div className="mt-auto pt-4 border-t border-black/[0.07] dark:border-white/10">
+                <Boton className="w-full" />
               </div>
             )}
-          </Panel>
+          </div>
         ))}
       </div>
     </div>
@@ -778,74 +743,72 @@ export function CoevaluarSkeleton() {
   return (
     <div role="status" aria-label="Cargando coevaluación">
       <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
-        <CabeceraSkeleton
-          className="w-[618px] max-w-full"
-          anchoEyebrow="9rem"
-          anchoTitulo="20rem"
-          lineas={[2, 2, 1]}
-        />
+        <div className="w-[618px] max-w-full">
+          <CabeceraEstudianteSkeleton anchoTitulo="10rem" lineas={[3, 2, 2]} />
+        </div>
         <Boton size="sm" icono className="w-[117px]" />
       </div>
 
-      <StatsSkeleton
-        className="grid-cols-1 sm:grid-cols-3 mb-7"
-        etiquetas={[
-          [1, 1, 1],
-          [1, 1, 1],
-          [1, 1, 1]
-        ]}
-      />
-
-      {/* TarjetaCoevaluacion */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        {rango(4).map(g => (
-          <div key={g} className={`${TARJETA} p-5 flex flex-col h-full`}>
-            <Linea className="text-[11px] mb-1" ancho="40px" />
-            <Parrafo
-              className="text-base leading-snug mb-3"
-              lineas={[1, 2, 1]}
-              ancho="75%"
-            />
-            <Parrafo className="text-xs mb-1" lineas={[2, 4, 2]} />
-            <div className="mt-auto pt-3">
-              <div className="pt-3 border-t border-black/5 dark:border-white/5 flex flex-col gap-1.5">
-                <Bloque className="w-[122px] h-8" radio="9999px" />
-                <Parrafo className="text-[11px]" lineas={[2, 2, 1]} />
-              </div>
-            </div>
-          </div>
-        ))}
+      <div className="mb-8">
+        <Linea className="text-[1.75rem] leading-none mb-3" ancho="14rem" />
+        <Bloque className="w-full h-4" radio="3px" />
+        <Linea className="text-xs mt-6" ancho="20rem" />
       </div>
+
+      {rango(2).map(s => (
+        <div key={s} className={`${TARJETA} px-5 py-5 md:px-7 md:py-6 mb-5`}>
+          <Linea className="text-base mb-4" ancho="9rem" />
+          <div className="divide-y divide-black/[0.07] dark:divide-white/10">
+            {rango(2).map(f => (
+              <div
+                key={f}
+                className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 py-4 first:pt-0 last:pb-0"
+              >
+                <div className="flex items-start gap-4 flex-1 min-w-0">
+                  <Bloque className="w-6 h-8 flex-shrink-0" radio="4px" />
+                  <div className="flex-1 min-w-0">
+                    <Linea className="text-sm" ancho="16rem" />
+                    <Linea className="text-xs mt-1" ancho="20rem" />
+                  </div>
+                </div>
+                {s === 0 && <Boton className="w-full sm:w-[160px]" />}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
 
-// `roles`: rol de cada integrante por evaluar
 export function CoevaluarFormSkeleton({
   roles = ['expositor', 'expositor', 'evaluador']
 }) {
   return (
     <div role="status" aria-label="Cargando formulario de coevaluación">
       <VolverSkeleton />
-      <CabeceraSkeleton
-        className="mb-6"
-        anchoTitulo="26rem"
-        interlineado="leading-tight"
-        lineasTitulo={[2, 1, 1]}
-        lineas={null}
-      />
+      <div className="mb-7">
+        <Linea className="text-[1.75rem] leading-tight" ancho="16rem" />
+        <Linea className="text-sm mt-1" ancho="20rem" />
+        <Parrafo
+          className="text-sm leading-relaxed mt-3 max-w-[64ch]"
+          lineas={[3, 2, 2]}
+        />
+      </div>
       {roles.map((rol, i) => (
-        <div key={i} className={`${TARJETA} p-5 md:p-6 mb-4`}>
-          <Linea className="text-base mb-4" ancho="12rem" />
+        <div key={i} className={`${TARJETA} px-5 py-6 md:px-7 mb-5`}>
+          <div className="flex justify-between items-start gap-4 mb-6">
+            <div>
+              <Linea className="text-lg" ancho="12rem" />
+              <Linea className="text-xs mt-0.5" ancho="5rem" />
+            </div>
+            <Linea className="text-sm" ancho="6rem" />
+          </div>
           <RubricaSkeleton tipo={tipoRubrica('COEVAL', rol)} />
         </div>
       ))}
-      <BarraAccionSkeleton className="flex-wrap" anchoBoton="w-[194px]">
-        <Bloque
-          className="w-[144px] h-3"
-          radio="4px"
-          {...SOBRE_OSCURO}
-        />
+      <BarraAccionSkeleton anchoBoton="w-[194px]">
+        <Bloque className="w-[170px] h-3" radio="4px" {...SOBRE_OSCURO} />
       </BarraAccionSkeleton>
     </div>
   )
@@ -854,21 +817,25 @@ export function CoevaluarFormSkeleton({
 export function AutoevaluarSkeleton({ rol }) {
   return (
     <div role="status" aria-label="Cargando autoevaluación">
-      <CabeceraSkeleton
-        anchoEyebrow="9rem"
-        anchoTitulo="16rem"
-        lineas={[3, 2, 1]}
-      />
+      <div className="mb-7">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="16rem" />
+        <Linea className="text-sm mt-1" ancho="9rem" />
+        <Parrafo
+          className="text-sm leading-relaxed mt-3 max-w-[64ch]"
+          lineas={[3, 2, 2]}
+        />
+      </div>
       {['CALIF', 'COEVAL'].map(prefijo => (
-        <div
-          key={prefijo}
-          className="bg-white dark:bg-slate-800 rounded-DEFAULT shadow-card p-5 md:p-6 mb-4"
-        >
+        <div key={prefijo} className={`${TARJETA} px-5 py-6 md:px-7 mb-5`}>
+          <div className="mb-6">
+            <Linea className="text-lg" ancho="15rem" />
+            <Linea className="text-xs mt-0.5" ancho="12rem" />
+          </div>
           <RubricaSkeleton tipo={tipoRubrica(prefijo, rol)} />
         </div>
       ))}
       <BarraAccionSkeleton anchoBoton="w-[216px]">
-        <Bloque className="w-[82px] h-3" radio="4px" {...SOBRE_OSCURO} />
+        <Bloque className="w-[170px] h-3" radio="4px" {...SOBRE_OSCURO} />
       </BarraAccionSkeleton>
     </div>
   )
@@ -877,47 +844,51 @@ export function AutoevaluarSkeleton({ rol }) {
 export function NotasSkeleton({ cantidad = 2 }) {
   return (
     <div role="status" aria-label="Cargando notas">
-      <CabeceraSkeleton
-        anchoEyebrow="4rem"
-        anchoDescripcion="12rem"
-        lineas={[1, 1, 1]}
-      />
+      <div className="mb-7">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="9rem" />
+        <Linea className="text-sm mt-1" ancho="12rem" />
+        <Parrafo
+          className="text-sm leading-relaxed mt-3 max-w-[64ch]"
+          lineas={[3, 2, 2]}
+        />
+      </div>
       {rango(cantidad).map(i => (
-        <Panel key={i}>
-          <Linea
-            className="text-[1.05rem] leading-[1.2] mb-4"
-            ancho="11rem"
-          />
-          <div className="flex justify-between gap-3 text-sm py-2.5 border-b border-black/[0.07]">
-            <Linea ancho="12.5rem" />
-            <Linea ancho="59px" />
+        <div key={i} className={`${TARJETA} px-5 py-5 md:px-7 md:py-6 mb-5`}>
+          <div className="flex items-center justify-between gap-3 mb-5">
+            <Linea className="text-lg leading-[1.2]" ancho="11rem" />
+            <Bloque className="w-[78px] h-6" radio="999px" />
           </div>
-          {/* Retroalimentación */}
-          <div className="my-3 px-4 py-3 bg-surface rounded-sm border-l-[3px] border-black/10 dark:border-white/15">
-            <Linea className="text-xs mb-1" ancho="11rem" />
-            <Parrafo
-              className="text-sm leading-relaxed"
-              lineas={[2, 1, 1]}
-              ancho="20rem"
-            />
-          </div>
-          {/* Rúbrica contraída */}
-          <div className="my-3 border border-black/10 dark:border-white/10 rounded-DEFAULT">
-            <div className="flex items-center gap-3 px-3 py-3 md:px-4 bg-surface">
-              <Bloque className="w-6 h-6" radio="4px" />
-              <Linea className="flex-1 min-w-0 text-sm" ancho="13rem" />
-              <Bloque className="w-6 md:w-[90px] h-4" radio="4px" />
+          <div className="grid gap-5 md:grid-cols-[minmax(7.5rem,auto)_1fr] md:gap-10">
+            <div className="flex items-end gap-1.5 md:pt-1">
+              <Bloque className="w-[78px] h-[3.4rem]" radio="6px" />
+              <Linea className="text-base" ancho="2.5rem" />
+            </div>
+            <div className="min-w-0 md:pt-3">
+              <Bloque className="w-full h-3 mb-2.5" radio="3px" />
+              <Bloque className="w-full h-4" radio="3px" />
+              <div className="mt-3 grid gap-y-2 md:flex md:gap-0">
+                <div className="md:basis-[70%] flex md:block justify-between">
+                  <Linea ancho="9.5rem" />
+                  <Linea className="text-lg md:mt-0.5" ancho="3.5rem" />
+                </div>
+                <div className="md:basis-[30%] flex md:block justify-between">
+                  <Linea ancho="7rem" />
+                  <Linea className="text-lg md:mt-0.5" ancho="3.5rem" />
+                </div>
+              </div>
             </div>
           </div>
-          <div className="flex justify-between gap-3 text-sm py-2.5 border-b border-black/[0.07]">
-            <Linea ancho="13rem" />
-            <Linea ancho="59px" />
+          <div className="mt-6 pl-4 border-l-[3px] border-black/10 dark:border-white/15">
+            <Linea className="text-xs mb-1" ancho="11rem" />
+            <Parrafo
+              className="text-sm leading-relaxed max-w-[68ch]"
+              lineas={[3, 2, 2]}
+            />
           </div>
-          <div className="mt-3 pt-3 flex justify-between items-end">
-            <Linea className="text-sm" ancho="130px" />
-            <Linea className="text-2xl" ancho="61px" />
+          <div className="mt-5 pt-4 border-t border-black/[0.07] dark:border-white/10">
+            <Linea className="text-sm py-1.5" ancho="15rem" />
           </div>
-        </Panel>
+        </div>
       ))}
     </div>
   )
@@ -930,95 +901,61 @@ export function NotasSkeleton({ cantidad = 2 }) {
 export function CuentaSkeleton() {
   return (
     <div className="max-w-xl" role="status" aria-label="Cargando cuenta">
-      <CabeceraSkeleton
-        anchoEyebrow="4rem"
-        anchoTitulo="10rem"
-        lineas={[2, 1, 1]}
-      />
-      <Panel>
-        <div className="flex items-center gap-2 mb-5">
-          <Bloque className="w-6 h-6" radio="4px" />
-          <Linea className="text-lg" ancho="169px" />
-        </div>
+      <div className="mb-7">
+        <Linea className="text-[1.75rem] leading-[1.2]" ancho="10rem" />
+      </div>
+      <div className="mb-8 border-l-[3px] border-black/10 dark:border-white/15 pl-5 py-1 flex flex-col gap-2">
+        {rango(3).map(i => (
+          <Linea key={i} className="text-sm" ancho={i === 1 ? '17rem' : '13rem'} />
+        ))}
+      </div>
+      <div className={`${TARJETA} px-5 py-6 md:px-7`}>
+        <Linea className="text-lg" ancho="11rem" />
+        <Linea className="text-sm mt-1 mb-5" ancho="18rem" />
         <div className="flex flex-col gap-4">
           <CampoSkeleton ancho="7rem" />
           <CampoSkeleton ancho="7rem" pista />
           <CampoSkeleton ancho="10rem" />
           <div className="flex justify-end pt-2">
-            <Boton className="w-[173px]" />
+            <Boton className="w-[160px]" />
           </div>
         </div>
-      </Panel>
+      </div>
     </div>
   )
 }
 
 export function AcercaDeSkeleton() {
+  const seccion = (titulo, contenido) => (
+    <div className="grid gap-3 md:grid-cols-[11rem_1fr] md:gap-10 py-7 border-t border-black/10 dark:border-white/10">
+      <Linea className="text-base" ancho={titulo} />
+      <div>{contenido}</div>
+    </div>
+  )
   return (
     <div
       className="max-w-4xl"
       role="status"
       aria-label="Cargando información del sistema"
     >
-      <CabeceraSkeleton
-        anchoEyebrow="9rem"
-        anchoTitulo="13rem"
-        lineas={[1, 1, 1]}
-        anchoDescripcion="24rem"
-      />
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {rango(2).map(i => (
-          <Panel key={i}>
-            <Parrafo className="text-lg mb-3" lineas={[1, 2, 1]} ancho="12rem" />
-            <Parrafo
-              className="text-sm leading-relaxed"
-              lineas={[3, 6, 3]}
-            />
-          </Panel>
-        ))}
+      <div className="mb-10">
+        <Bloque className="w-[11.5rem] h-[4.6rem]" radio="6px" />
+        <Linea className="text-base mt-5" ancho="17rem" />
+        <Linea className="text-sm mt-0.5" ancho="9rem" />
       </div>
-      <Panel>
-        <Linea className="text-lg mb-4" ancho="8rem" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      {seccion(
+        '6rem',
+        <Parrafo className="text-sm leading-relaxed" lineas={[5, 3, 3]} />
+      )}
+      {seccion(
+        '5rem',
+        <div className="flex flex-col gap-3">
           {rango(3).map(i => (
-            <div
-              key={i}
-              className="border border-blue-900/[0.09] rounded-sm p-4 bg-surface"
-            >
-              <Bloque className="w-6 h-6 mb-3" radio="4px" />
-              <Parrafo className="text-sm" lineas={[1, 2, 1]} ancho="80%" />
-              <Parrafo
-                className="text-xs leading-relaxed mt-1"
-                lineas={[1, 4, 2]}
-              />
-              <Parrafo className="text-xs mt-3" lineas={[1, 2, 1]} ancho="85%" />
-            </div>
+            <Linea key={i} className="text-sm" ancho="16rem" />
           ))}
         </div>
-      </Panel>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Panel>
-          <Linea className="text-lg mb-3" ancho="7rem" />
-          <div className="grid grid-cols-2 gap-2">
-            {rango(6).map(i => (
-              <div
-                key={i}
-                className="text-sm bg-surface border border-blue-900/[0.09] rounded-sm px-3 py-2"
-              >
-                <Linea ancho="75%" />
-              </div>
-            ))}
-          </div>
-        </Panel>
-        <Panel>
-          <Linea className="text-lg mb-3" ancho="5rem" />
-          <Linea className="text-sm mb-1" ancho="6rem" />
-          <Parrafo className="text-sm leading-relaxed" lineas={[3, 6, 3]} />
-        </Panel>
-      </div>
-      <div className="text-xs py-3 flex justify-center">
-        <Bloque className="w-40 h-4" radio="4px" />
-      </div>
+      )}
+      {seccion('6rem', <Linea className="text-sm" ancho="22rem" />)}
     </div>
   )
 }

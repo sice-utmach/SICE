@@ -14,6 +14,10 @@ export default {
         'ink-mid': '#40516D',
         'ink-soft': '#5B6B85',
         surface: '#F4F7FB',
+        // Escala de notas del estudiante
+        'nota-docente': '#2563EB',
+        'nota-pares': '#0D9488',
+        'nota-riel': '#E4EAF3',
         sice: {
           green: '#0F766E',
           'green-soft': '#DDF7F3',
@@ -25,7 +29,9 @@ export default {
       },
       fontFamily: {
         display: ['Manrope', 'ui-sans-serif', 'sans-serif'],
-        body: ['Manrope', 'ui-sans-serif', 'sans-serif']
+        body: ['Manrope', 'ui-sans-serif', 'sans-serif'],
+        // Cifras de notas: condensada, de instrumento de medición
+        cifra: ['"Barlow Condensed"', 'Manrope', 'ui-sans-serif', 'sans-serif']
       },
       borderRadius: {
         DEFAULT: '10px',

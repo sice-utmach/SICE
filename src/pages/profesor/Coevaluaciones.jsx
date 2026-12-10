@@ -1,28 +1,21 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { obtenerResumenCoevaluacionEstudiantes } from '../../lib/data.js'
 import {
   Aviso,
-  Badge,
-  LoadingSkeleton,
-  StatCard,
-  Tabla,
-  FilaTabla,
-  CeldaTabla,
-  Button
+  Interruptor,
+  LoadingSkeleton
 } from '../../components/ui/index.jsx'
-import CabeceraPagina from '../../components/shared/CabeceraPagina.jsx'
+import CheckIcon from '@mui/icons-material/Check'
 import { useRealtimeRefresh } from '../../lib/realtime.js'
 import { notificar } from '../../lib/notifications.js'
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 
 export default function Coevaluaciones() {
   const { contexto, hemisemestreActivo } = useOutletContext()
   const [estudiantes, setEstudiantes] = useState([])
-  const [expandido, setExpandido] = useState(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
+  const [soloFaltan, setSoloFaltan] = useState(false)
 
   const realtimeSubscriptions = useMemo(
     () => [
@@ -74,144 +67,153 @@ export default function Coevaluaciones() {
     )
   }
 
-  const finalizados = estudiantes.filter(
-    estudiante => estudiante.terminado
-  ).length
-  const pendientes = estudiantes.length - finalizados
+  const hayGruposActivos = estudiantes.some(e => e.gruposActivos.length > 0)
+  const completaron = estudiantes.filter(e => e.terminado).length
+  const filas = soloFaltan
+    ? estudiantes.filter(e => !e.terminado)
+    : estudiantes
 
   return (
-    <div>
-      <CabeceraPagina
-        eyebrow={`${hemisemestreActivo?.nombre} · ${contexto.etiqueta}`}
-        titulo="Seguimiento de coevaluaciones"
-        descripcion="Consulta si cada estudiante terminó de coevaluar a todos los grupos activos."
-      />
+    <div className="max-w-4xl">
+      <div className="mb-7">
+        <h1>Seguimiento de coevaluaciones</h1>
+        {hemisemestreActivo?.nombre && (
+          <p className="text-sm text-ink-soft mt-1">
+            {hemisemestreActivo.nombre}
+          </p>
+        )}
+        <p className="text-sm text-ink-mid leading-relaxed mt-3 max-w-[64ch]">
+          Cada estudiante debe coevaluar a todos los grupos que habilitaste,
+          excepto al suyo.
+        </p>
+      </div>
 
       {error && <Aviso variant="red">{error}</Aviso>}
 
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
-        <StatCard
-          value={estudiantes.length}
-          label="Estudiantes"
-          acento="gold"
-        />
-        <StatCard value={finalizados} label="Completaron" acento="green" />
-        <StatCard value={pendientes} label="Pendientes" acento="red" />
-      </div>
-
       {estudiantes.length === 0 ? (
-        <Aviso>No hay estudiantes matriculados en este paralelo.</Aviso>
+        <p className="text-sm text-ink-soft">
+          No hay estudiantes matriculados en este paralelo.
+        </p>
+      ) : !hayGruposActivos ? (
+        <p className="text-sm text-ink-soft max-w-[64ch] leading-relaxed">
+          Ningún grupo tiene la coevaluación habilitada todavía. Habilítala
+          desde Grupos y temas cuando un grupo termine de exponer.
+        </p>
       ) : (
-        <Tabla headers={['Estudiante', 'Grupo', 'Estado', '']}>
-          {estudiantes.map(estudiante => {
-            const abierto = expandido === estudiante.usuarioId
-            return (
-              <Fragment key={estudiante.usuarioId}>
-                <FilaTabla
-                  className="cursor-pointer"
-                  onClick={() =>
-                    setExpandido(abierto ? null : estudiante.usuarioId)
-                  }
-                >
-                  <CeldaTabla className="font-medium">
-                    {estudiante.nombre}
-                  </CeldaTabla>
-                  <CeldaTabla>
-                    {estudiante.grupoNumero
-                      ? `Grupo ${estudiante.grupoNumero}`
-                      : 'Sin grupo'}
-                  </CeldaTabla>
-                  <CeldaTabla>
-                    {estudiante.terminado ? (
-                      <Badge variant="ok">Completado</Badge>
-                    ) : (
-                      <Badge variant="pending">
-                        Falta {estudiante.gruposPendientes.length}
-                      </Badge>
-                    )}
-                  </CeldaTabla>
-                  <CeldaTabla className="text-right">
-                    <Button
-                      type="button"
-                      className="inline-flex items-center justify-center w-8 h-8 rounded-sm text-sice-green dark:text-emerald-300 transition-colors hover:bg-sice-green-soft dark:hover:bg-white/10
-                        bg-transparent border-none"
-                      variant="custom"
-                      aria-expanded={abierto}
-                      aria-label={
-                        abierto
-                          ? `Ocultar detalles de ${estudiante.nombre}`
-                          : `Ver detalles de ${estudiante.nombre}`
-                      }
-                    >
-                      {abierto ? (
-                        <ExpandLessIcon className="w-5 h-5" />
-                      ) : (
-                        <ExpandMoreIcon className="w-5 h-5" />
-                      )}
-                    </Button>
-                  </CeldaTabla>
-                </FilaTabla>
-                <FilaTabla
-                  key={`${estudiante.usuarioId}-detalle`}
-                  hover={false}
-                  className={`overflow-hidden transition-[opacity,border-color] duration-300 ${
-                    abierto
-                      ? 'opacity-100 border-b border-black/[0.07]'
-                      : 'pointer-events-none opacity-0 !border-0'
-                  }`}
-                  aria-hidden={!abierto}
-                >
-                  <CeldaTabla colSpan={4} className="p-0">
-                    <div
-                      className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
-                        abierto
-                          ? 'grid-rows-[1fr] opacity-100'
-                          : 'grid-rows-[0fr] opacity-0'
-                      }`}
-                    >
-                      <div className="min-h-0 overflow-hidden">
-                        <div className="bg-surface/70 dark:bg-slate-900/15 px-4 py-3">
-                          {estudiante.gruposActivos.length === 0 ? (
-                            <p className="text-sm text-ink-soft">
-                              No hay grupos activos para coevaluar.
-                            </p>
+        <>
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+            <div className="min-w-[16rem] flex-1 max-w-xl">
+              <p className="text-base text-ink mb-3">
+                <span className="font-cifra font-semibold text-[1.75rem] leading-none tabular-nums">
+                  {completaron}
+                </span>{' '}
+                de{' '}
+                <span className="font-cifra font-semibold text-[1.75rem] leading-none tabular-nums">
+                  {estudiantes.length}
+                </span>{' '}
+                estudiantes completaron
+              </p>
+              <div
+                aria-hidden="true"
+                className="h-4 rounded-[3px] overflow-hidden bg-nota-riel dark:bg-[#2A3E5C]"
+              >
+                <div
+                  className="h-full bg-nota-pares dark:bg-teal-400"
+                  style={{
+                    width: `${(completaron / estudiantes.length) * 100}%`
+                  }}
+                />
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-2.5 text-sm text-ink-mid cursor-pointer">
+              <Interruptor
+                activo={soloFaltan}
+                onChange={setSoloFaltan}
+                etiqueta="Mostrar solo los que faltan coevaluar"
+              />
+              Solo los que faltan
+            </label>
+          </div>
+
+          {filas.length === 0 ? (
+            <div className="border-l-[3px] border-nota-pares dark:border-teal-400 pl-4 py-1 text-sm text-ink">
+              Todos los estudiantes coevaluaron a los grupos habilitados.
+            </div>
+          ) : (
+            <div className="bg-white dark:bg-slate-800 border border-blue-900/[0.09] dark:border-white/10 rounded-DEFAULT shadow-card overflow-x-auto">
+              <table className="w-full text-sm border-collapse">
+                <caption className="sr-only">
+                  Estado de la coevaluación de cada estudiante
+                </caption>
+                <thead>
+                  <tr className="border-b border-black/[0.08] dark:border-white/10 text-left text-xs text-ink-soft">
+                    <th scope="col" className="font-semibold px-5 md:px-6 py-3">
+                      Estudiante
+                    </th>
+                    <th scope="col" className="font-semibold px-3 py-3 w-20">
+                      Grupo
+                    </th>
+                    <th scope="col" className="font-semibold px-5 md:px-6 py-3">
+                      Estado
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
+                  {filas.map(e => {
+                    const faltan = [...e.gruposPendientes].sort(
+                      (a, b) => a.numero - b.numero
+                    )
+                    return (
+                      <tr
+                        key={e.usuarioId}
+                        className="hover:bg-surface/70 dark:hover:bg-white/[0.03]"
+                      >
+                        <th
+                          scope="row"
+                          className="text-left font-normal text-ink px-5 md:px-6 py-3"
+                        >
+                          {e.nombre}
+                        </th>
+                        <td className="px-3 py-3">
+                          {e.grupoNumero ? (
+                            <span className="font-cifra font-semibold text-base text-ink tabular-nums">
+                              {e.grupoNumero}
+                            </span>
                           ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {estudiante.gruposActivos.map(grupo => (
-                                <div
-                                  key={grupo.grupoId}
-                                  className="flex items-start justify-between gap-3 rounded-sm border border-black/[0.08] bg-white dark:bg-slate-800 px-3 py-2.5"
-                                >
-                                  <div>
-                                    <p className="font-semibold text-sm">
-                                      Grupo {grupo.numero}
-                                    </p>
-                                    <p className="text-xs text-ink-soft">
-                                      {grupo.tema}
-                                    </p>
-                                  </div>
-                                  <Badge
-                                    variant={
-                                      grupo.coevaluado ? 'ok' : 'pending'
-                                    }
-                                  >
-                                    {grupo.coevaluado
-                                      ? 'Coevaluado'
-                                      : 'Pendiente'}
-                                  </Badge>
-                                </div>
-                              ))}
-                            </div>
+                            <span className="text-xs text-ink-soft">
+                              Sin grupo
+                            </span>
                           )}
-                        </div>
-                      </div>
-                    </div>
-                  </CeldaTabla>
-                </FilaTabla>
-              </Fragment>
-            )
-          })}
-        </Tabla>
+                        </td>
+                        <td className="px-5 md:px-6 py-3">
+                          {e.terminado ? (
+                            <span className="inline-flex items-center gap-1 font-semibold text-nota-pares dark:text-teal-300">
+                              <CheckIcon className="w-4 h-4" /> Completo
+                            </span>
+                          ) : (
+                            <span className="inline-flex flex-wrap items-baseline gap-x-1.5 font-semibold text-sice-amber dark:text-amber-200">
+                              {faltan.length === 1 ? 'Falta el grupo' : 'Faltan los grupos'}
+                              {faltan.map((g, i) => (
+                                <span
+                                  key={g.grupoId}
+                                  title={g.tema}
+                                  className="font-cifra text-base tabular-nums"
+                                >
+                                  {g.numero}
+                                  {i < faltan.length - 1 ? ',' : ''}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

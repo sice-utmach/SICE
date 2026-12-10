@@ -1,36 +1,39 @@
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
+import CheckIcon from '@mui/icons-material/Check'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
-import { Aviso, Button } from '../ui/index.jsx'
+import { Button } from '../ui/index.jsx'
 
+// Contraseña temporal recién creada, dentro de la fila del estudiante. Se usa
+// letra monoespaciada para distinguir caracteres parecidos (l, 1, O, 0).
 export default function ResultadoPassword({ resultado, copiada, onCopiar }) {
   return (
-    <Aviso variant="green">
-      <div className="flex items-start gap-2">
-        <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
-        <div className="min-w-0">
-          <p className="font-semibold">
-            Contraseña temporal creada para {resultado.estudiante.nombre_completo}.
-          </p>
-          <p className="text-xs mt-1">
-            Entrégala al estudiante. Solo se mostrará mientras esta pantalla
-            permanezca abierta.
-          </p>
-          <div className="flex flex-wrap items-center gap-2 mt-3">
-            <code className="bg-white/70 border dark:bg-sidebar border-sice-green/20 rounded-sm px-3 py-2 font-mono text-sm font-bold tracking-wide">
-              {resultado.password_temporal}
-            </code>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onCopiar}
-            >
-              <ContentCopyIcon className="w-4 h-4" />
-              {copiada ? 'Copiada' : 'Copiar'}
-            </Button>
-          </div>
-        </div>
+    <div
+      role="status"
+      className="mt-3 rounded-sm border-l-[3px] border-nota-pares dark:border-teal-400 bg-sice-green-soft/60 dark:bg-teal-400/10 px-4 py-3"
+    >
+      <p className="text-sm text-ink">
+        Contraseña temporal de{' '}
+        <strong>{resultado.estudiante?.nombre_completo}</strong>
+      </p>
+      <div className="flex flex-wrap items-center gap-3 mt-2">
+        <code className="font-mono text-lg font-semibold tracking-wider text-ink bg-white dark:bg-slate-900/60 border border-ink/10 dark:border-white/10 rounded-sm px-3 py-1.5 select-all">
+          {resultado.password_temporal}
+        </code>
+        <Button type="button" variant="outline" size="sm" onClick={onCopiar}>
+          {copiada ? (
+            <>
+              <CheckIcon className="w-4 h-4" /> Copiada
+            </>
+          ) : (
+            <>
+              <ContentCopyIcon className="w-4 h-4" /> Copiar
+            </>
+          )}
+        </Button>
       </div>
-    </Aviso>
+      <p className="text-xs text-ink-soft mt-2 leading-relaxed">
+        Entrégala al estudiante. No volverá a mostrarse cuando salgas de esta
+        página.
+      </p>
+    </div>
   )
 }

@@ -9,10 +9,8 @@ import {
   obtenerUsoEvaluador
 } from '../../lib/data.js'
 import {
-  Eyebrow,
-  Panel,
   Aviso,
-  Badge,
+  Interruptor,
   LoadingSkeleton
 } from '../../components/ui/index.jsx'
 import { notificar } from '../../lib/notifications.js'
@@ -211,29 +209,25 @@ export default function MiGrupo() {
       </Aviso>
     )
 
+  const yo = miGrupo ? miembroActual(miGrupo, perfil?.id) : null
+  const grupoOtroHemi = membresiaOtroHemi
+    ? grupos.find(g => g.id === membresiaOtroHemi.grupoId)
+    : null
+
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
-        <div>
-          <Eyebrow>
-            {hemisemestreActivo?.nombre} · {contexto.etiqueta}
-          </Eyebrow>
-          <h1>Asignación de grupos</h1>
-          <p className="text-sm text-ink-soft mt-1">
-            {abierta
-              ? 'Escoge un grupo, tu rol y si serás su líder. Tu grupo y rol pueden ser distintos en cada hemisemestre. Puedes cambiar tu elección mientras la etapa esté abierta.'
-              : 'La etapa de asignación fue finalizada por el profesor.'}
-          </p>
-        </div>
-        {/* <Button
-          size="sm"
-          variant="outline"
-          onClick={cargar}
-          disabled={cargando}
-          title="Actualizar lista de grupos habilitados"
-        >
-          <RefreshIcon className="w-4 h-4" /> Actualizar
-        </Button> */}
+      <div className="mb-7">
+        <h1>Mi grupo</h1>
+        <p className="text-sm text-ink-soft mt-1">
+          {[hemisemestreActivo?.nombre, contexto.etiqueta]
+            .filter(Boolean)
+            .join(', ')}
+        </p>
+        <p className="text-sm text-ink-mid leading-relaxed mt-3 max-w-[64ch]">
+          {abierta
+            ? 'Elige un grupo, tu rol y si serás su líder. Puedes cambiar tu elección mientras el docente mantenga abierta la asignación.'
+            : 'El docente cerró la asignación de grupos de este hemisemestre. Ya no puedes cambiar de grupo ni de rol.'}
+        </p>
       </div>
 
       {error && <Aviso variant="red">{error}</Aviso>}
@@ -243,91 +237,110 @@ export default function MiGrupo() {
         </Aviso>
       )}
 
-      {miGrupo && (
-        <Panel>
-          <p className="text-xs font-semibold text-ink-soft uppercase tracking-wide">
-            Tu asignación actual
-          </p>
-          <div className="flex flex-wrap items-center gap-2 mt-2">
-            <strong>Grupo {miGrupo.numero}</strong>
-            <Badge
-              variant={
-                miembroActual(miGrupo, perfil?.id)?.rolGrupo === 'evaluador'
-                  ? 'ok'
-                  : 'info'
-              }
+      {/* Asignación actual */}
+      <section
+        aria-label="Tu asignación actual"
+        className="mb-8 flex items-center gap-5 border-l-[3px] border-gold dark:border-blue-400 pl-5 py-1"
+      >
+        {miGrupo ? (
+          <>
+            <span
+              aria-hidden="true"
+              className="font-cifra font-semibold text-[4rem] leading-[0.8] tabular-nums text-gold dark:text-blue-400"
             >
-              {miembroActual(miGrupo, perfil?.id)?.rolGrupo === 'evaluador'
-                ? 'Evaluador'
-                : 'Expositor'}
-            </Badge>
-            {miembroActual(miGrupo, perfil?.id)?.lider && (
-              <Badge variant="pending">Líder</Badge>
-            )}
-          </div>
-          {otroHemi && !asignacionCompartida && (
-            <p className="text-xs text-ink-soft mt-2">
-              En {etiquetaHemisemestre(otroHemi)}:{' '}
-              {membresiaOtroHemi
-                ? `Grupo ${
-                    grupos.find(g => g.id === membresiaOtroHemi.grupoId)
-                      ?.numero ?? '—'
-                  } · ${
-                    membresiaOtroHemi.rolGrupo === 'evaluador'
-                      ? 'Evaluador'
-                      : 'Expositor'
-                  }${membresiaOtroHemi.lider ? ' · Líder' : ''}`
-                : 'sin grupo'}
-            </p>
-          )}
-        </Panel>
-      )}
+              {miGrupo.numero}
+            </span>
+            <div className="min-w-0">
+              <p className="text-base text-ink leading-snug">
+                Estás en el <strong>grupo {miGrupo.numero}</strong> como{' '}
+                <strong>{rolTexto(yo?.rolGrupo)}</strong>
+                {yo?.lider && (
+                  <>
+                    {' '}
+                    y eres su <strong>líder</strong>
+                  </>
+                )}
+                .
+              </p>
+              <p className="text-sm text-ink-soft mt-0.5 break-words">
+                {miGrupo.tema}
+              </p>
+              {otroHemi && !asignacionCompartida && (
+                <p className="text-xs text-ink-soft mt-2">
+                  {membresiaOtroHemi
+                    ? `En ${etiquetaHemisemestre(otroHemi)} estás en el grupo ${
+                        grupoOtroHemi?.numero ?? '?'
+                      } como ${rolTexto(membresiaOtroHemi.rolGrupo)}${
+                        membresiaOtroHemi.lider ? ' y líder' : ''
+                      }.`
+                    : `En ${etiquetaHemisemestre(otroHemi)} todavía no tienes grupo.`}
+                </p>
+              )}
+            </div>
+          </>
+        ) : (
+          <p className="text-base text-ink leading-snug">
+            {abierta
+              ? 'Todavía no tienes grupo en este hemisemestre. Elige uno de la lista.'
+              : 'No tienes grupo en este hemisemestre y la asignación está cerrada. Consulta con tu docente.'}
+          </p>
+        )}
+      </section>
 
       {abierta && otroHemi && puedeAplicarAmbos && (
-        <label className="inline-flex items-center gap-2 mb-4 cursor-pointer text-sm font-semibold text-ink-mid">
-          <input
-            type="checkbox"
-            checked={aplicarAmbos}
-            onChange={e => setAplicarAmbos(e.target.checked)}
-            className="w-4 h-4 accent-gold"
+        <label className="flex items-center gap-3 mb-5 cursor-pointer text-sm text-ink-mid">
+          <Interruptor
+            activo={aplicarAmbos}
+            onChange={setAplicarAmbos}
+            etiqueta={`Aplicar mi elección también en ${etiquetaHemisemestre(otroHemi)}`}
           />
           Aplicar mi elección también en {etiquetaHemisemestre(otroHemi)}
         </label>
       )}
       {abierta && otroHemi && !puedeAplicarAmbos && (
-        <p className="mb-4 text-xs text-ink-soft">
-          La asignación de {etiquetaHemisemestre(otroHemi)} ya fue finalizada;
-          los cambios se aplicarán solo a {etiquetaHemisemestre(hemisemestreActivo)}.
+        <p className="mb-5 text-xs text-ink-soft">
+          La asignación de {etiquetaHemisemestre(otroHemi)} ya está cerrada;
+          los cambios se aplicarán solo a{' '}
+          {etiquetaHemisemestre(hemisemestreActivo)}.
         </p>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        {grupos.map(grupo => {
-          const borrador = borradores[grupo.id] ?? {
-            rol: 'expositor',
-            lider: false
-          }
-          const soyMiembro = grupo.miembros.some(
-            m => m.usuarioId === perfil?.id
-          )
-          return (
-            <TarjetaAsignacionGrupo
-              key={grupo.id}
-              grupo={grupo}
-              borrador={borrador}
-              abierta={abierta}
-              soyMiembro={soyMiembro}
-              guardando={grupoGuardandoId !== null}
-              onActualizar={cambios => actualizarBorrador(grupo.id, cambios)}
-              onGuardar={() => guardarAsignacion(grupo.id)}
-              permiteEvaluador={permiteEvaluador}
-            />
-          )
-        })}
-      </div>
+      {grupos.length === 0 ? (
+        <p className="text-sm text-ink-soft">
+          El docente todavía no ha creado grupos en este hemisemestre.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {grupos.map(grupo => {
+            const borrador = borradores[grupo.id] ?? {
+              rol: 'expositor',
+              lider: false
+            }
+            const soyMiembro = grupo.miembros.some(
+              m => m.usuarioId === perfil?.id
+            )
+            return (
+              <TarjetaAsignacionGrupo
+                key={grupo.id}
+                grupo={grupo}
+                borrador={borrador}
+                abierta={abierta}
+                soyMiembro={soyMiembro}
+                usuarioId={perfil?.id}
+                guardando={grupoGuardandoId !== null}
+                onActualizar={cambios => actualizarBorrador(grupo.id, cambios)}
+                onGuardar={() => guardarAsignacion(grupo.id)}
+                permiteEvaluador={permiteEvaluador}
+              />
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
+
+const rolTexto = rol => (rol === 'evaluador' ? 'evaluador' : 'expositor')
 
 function miembroActual(grupo, usuarioId) {
   return grupo.miembros.find(m => m.usuarioId === usuarioId)

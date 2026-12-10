@@ -7,13 +7,7 @@ import {
   miembrosCoevaluables
 } from '../../lib/data.js'
 import { obtenerEvaluacionHemisemestre } from '../../lib/rubricas.js'
-import {
-  Eyebrow,
-  StatCard,
-  Aviso,
-  Button,
-  LoadingSkeleton
-} from '../../components/ui/index.jsx'
+import { Aviso, Button, LoadingSkeleton } from '../../components/ui/index.jsx'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import TarjetaCoevaluacion from '../../components/estudiante/TarjetaCoevaluacion.jsx'
 import { notificar } from '../../lib/notifications.js'
@@ -109,97 +103,197 @@ export default function Coevaluar() {
   if (!usaCoevaluacion)
     return (
       <div>
-        <Eyebrow>{hemisemestreActivo?.nombre}</Eyebrow>
-        <h1 className="mb-4">Coevaluar a otros grupos</h1>
-        <Aviso>
+        <Cabecera hemisemestre={hemisemestreActivo} />
+        <p className="text-sm text-ink-mid leading-relaxed max-w-[64ch]">
           Tu docente no usa coevaluación en este hemisemestre. Tu nota depende
           solo de la calificación docente.
-        </Aviso>
+        </p>
       </div>
     )
-  // if (error) return <Aviso variant="red">{error}</Aviso>
 
-  const disponibles = grupos.filter(
-    (g, i) => !estados[i] && g.coevaluacionHabilitada
+  const conEstado = grupos.map((g, i) => ({ grupo: g, hecho: estados[i] }))
+  const disponibles = conEstado.filter(
+    ({ grupo, hecho }) => !hecho && grupo.coevaluacionHabilitada
   )
-  const noExpuestos = grupos.filter(
-    (g, i) => !estados[i] && !g.coevaluacionHabilitada
+  const noExpuestos = conEstado.filter(
+    ({ grupo, hecho }) => !hecho && !grupo.coevaluacionHabilitada
   )
-  const hechos = grupos.filter((_, i) => estados[i])
+  const hechos = conEstado.filter(({ hecho }) => hecho)
+
+  const irACoevaluar = g =>
+    navigate(`/estudiante/coevaluar/${g.id}`, {
+      state: {
+        grupoNumero: g.numero,
+        tema: g.tema,
+        hemisemestreId: hemisemestreActivo.id,
+        hemisemestreNombre: hemisemestreActivo.nombre,
+        miembros: g.pendientes,
+        coevaluacionHabilitada: g.coevaluacionHabilitada
+      }
+    })
+
+  const secciones = [
+    {
+      clave: 'disponibles',
+      titulo: 'Por coevaluar',
+      filas: disponibles,
+      vacio:
+        hechos.length > 0 && noExpuestos.length === 0
+          ? 'Coevaluaste a todos los grupos de este hemisemestre.'
+          : 'Ningún grupo está listo para coevaluar. El docente habilita cada grupo cuando termina su exposición.'
+    },
+    {
+      clave: 'esperando',
+      titulo: 'Aún no exponen',
+      filas: noExpuestos
+    },
+    { clave: 'hechos', titulo: 'Ya coevaluados', filas: hechos }
+  ]
 
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
-        <div>
-          <Eyebrow>{hemisemestreActivo?.nombre}</Eyebrow>
-          <h1>Coevaluar a otros grupos</h1>
-          <p className="text-sm text-ink-soft mt-1">
-            No puedes coevaluar a tu propio grupo. Los grupos se habilitan
-            conforme finalizan su exposición.
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={handleActualizarManual}
-          disabled={cargando || actualizando}
-          title="Actualizar lista de grupos habilitados"
-        >
-          <RefreshIcon
-            className={`w-4 h-4 ${actualizando ? 'animate-spin' : ''}`}
-          />{' '}
-          Actualizar
-        </Button>
-      </div>
+      <Cabecera
+        hemisemestre={hemisemestreActivo}
+        accion={
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleActualizarManual}
+            disabled={cargando || actualizando}
+            title="Actualizar la lista de grupos habilitados"
+          >
+            <RefreshIcon
+              className={`w-4 h-4 ${actualizando ? 'animate-spin' : ''}`}
+            />
+            Actualizar
+          </Button>
+        }
+      />
 
-      {error && (
-        <Aviso variant="red" className="mb-4">
-          {error}
-        </Aviso>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-7">
-        <StatCard
-          value={disponibles.length}
-          label="Listos para coevaluar"
-          acento="gold"
-        />
-        <StatCard
-          value={noExpuestos.length}
-          label="Aún no exponen"
-          acento="red"
-        />
-        <StatCard value={hechos.length} label="Ya coevaluados" acento="green" />
-      </div>
+      {error && <Aviso variant="red">{error}</Aviso>}
 
       {grupos.length === 0 ? (
-        <Aviso>No hay otros grupos en este hemisemestre todavía.</Aviso>
+        <p className="text-sm text-ink-soft">
+          No hay otros grupos en este hemisemestre todavía.
+        </p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {grupos.map((g, i) => {
-            const hecho = estados[i]
-            return (
-              <TarjetaCoevaluacion
-                key={g.id}
-                grupo={g}
-                realizada={hecho}
-                onCoevaluar={() =>
-                  navigate(`/estudiante/coevaluar/${g.id}`, {
-                    state: {
-                      grupoNumero: g.numero,
-                      tema: g.tema,
-                      hemisemestreId: hemisemestreActivo.id,
-                      hemisemestreNombre: hemisemestreActivo.nombre,
-                      miembros: g.pendientes,
-                      coevaluacionHabilitada: g.coevaluacionHabilitada
-                    }
-                  })
-                }
-              />
+        <>
+          <ProgresoCoevaluacion
+            filas={conEstado}
+            hechos={hechos.length}
+          />
+
+          {secciones.map(({ clave, titulo, filas, vacio }) =>
+            filas.length === 0 && !vacio ? null : (
+              <section
+                key={clave}
+                aria-labelledby={`seccion-${clave}`}
+                className="bg-white dark:bg-slate-800 border border-blue-900/[0.09] dark:border-white/10 rounded-DEFAULT shadow-card px-5 py-5 md:px-7 md:py-6 mb-5"
+              >
+                <h2
+                  id={`seccion-${clave}`}
+                  className="text-base flex items-baseline gap-2 mb-4"
+                >
+                  {titulo}
+                  <span className="font-cifra font-semibold text-lg text-ink-soft tabular-nums">
+                    {filas.length}
+                  </span>
+                </h2>
+                {filas.length === 0 ? (
+                  <p className="text-sm text-ink-soft leading-relaxed max-w-[64ch]">
+                    {vacio}
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-black/[0.07] dark:divide-white/10">
+                    {filas.map(({ grupo, hecho }) => (
+                      <TarjetaCoevaluacion
+                        key={grupo.id}
+                        grupo={grupo}
+                        realizada={hecho}
+                        onCoevaluar={() => irACoevaluar(grupo)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
             )
-          })}
-        </div>
+          )}
+        </>
       )}
+    </div>
+  )
+}
+
+function Cabecera({ hemisemestre, accion }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
+      <div>
+        <h1>Coevaluar</h1>
+        {hemisemestre?.nombre && (
+          <p className="text-sm text-ink-soft mt-1">{hemisemestre.nombre}</p>
+        )}
+        <p className="text-sm text-ink-mid leading-relaxed mt-3 max-w-[64ch]">
+          Califica a los integrantes de los demás grupos después de su
+          exposición. No puedes coevaluar a tu propio grupo.
+        </p>
+      </div>
+      {accion}
+    </div>
+  )
+}
+
+// Un tramo por grupo, en orden: lleno si ya lo coevaluaste, azul si está
+// listo, rayado si todavía no expone.
+function ProgresoCoevaluacion({ filas, hechos }) {
+  const ordenadas = [...filas].sort((a, b) => a.grupo.numero - b.grupo.numero)
+  return (
+    <div className="mb-8">
+      <p className="text-base text-ink mb-3">
+        Coevaluaste a{' '}
+        <span className="font-cifra font-semibold text-[1.75rem] leading-none tabular-nums">
+          {hechos}
+        </span>{' '}
+        de{' '}
+        <span className="font-cifra font-semibold text-[1.75rem] leading-none tabular-nums">
+          {filas.length}
+        </span>{' '}
+        {filas.length === 1 ? 'grupo' : 'grupos'}
+      </p>
+      <div aria-hidden="true" className="flex gap-[3px]">
+        {ordenadas.map(({ grupo, hecho }) => {
+          const listo = !hecho && grupo.coevaluacionHabilitada
+          return (
+            <div key={grupo.id} className="flex-1 min-w-0">
+              <div
+                className={`h-4 rounded-[3px] ${
+                  hecho
+                    ? 'bg-nota-pares dark:bg-teal-400'
+                    : listo
+                      ? 'bg-nota-docente dark:bg-blue-400'
+                      : 'riel-pendiente text-ink/25 dark:text-white/25'
+                }`}
+              />
+              <span className="block mt-1 text-center font-cifra text-[0.8rem] font-medium text-ink-soft tabular-nums">
+                {grupo.numero}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-soft">
+        <li className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-[2px] bg-nota-pares dark:bg-teal-400" />
+          Coevaluado
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-[2px] bg-nota-docente dark:bg-blue-400" />
+          Listo para coevaluar
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-[2px] riel-pendiente text-ink/30 dark:text-white/30" />
+          Aún no expone
+        </li>
+      </ul>
     </div>
   )
 }

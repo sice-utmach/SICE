@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import DetalleCalificacionModal from '../evaluacion/DetalleCalificacionModal.jsx'
 import EditIcon from '@mui/icons-material/Edit'
 import LockIcon from '@mui/icons-material/Lock'
@@ -41,6 +41,7 @@ export default function GrupoCard({
   usaCoevaluacion = true
 }) {
   const [detalle, setDetalle] = useState(null)
+  const cerrarDetalle = useCallback(() => setDetalle(null), [])
 
   const estados = grupo.miembros.map(m => ({
     miembro: m,
@@ -142,7 +143,9 @@ export default function GrupoCard({
                     nombre: m.nombre,
                     nota,
                     usuarioId: m.usuarioId,
-                    rolGrupo: m.rolGrupo
+                    rolGrupo: m.rolGrupo,
+                    lider: Boolean(m.lider),
+                    bloqueado
                   })
               }
             ]
@@ -267,8 +270,9 @@ export default function GrupoCard({
         <DetalleCalificacionModal
           grupo={grupo}
           detalle={detalle}
-          onCerrar={() => setDetalle(null)}
+          onCerrar={cerrarDetalle}
           onVerAutoevaluacion={onVerAutoevaluacion}
+          onCalificar={onCalificar}
         />
       )}
     </li>

@@ -12,16 +12,18 @@ import {
   evaluacionDeRol
 } from '../../lib/rubricas.js'
 import { notificar } from '../../lib/notifications.js'
-import RubricaForm from '../../components/evaluacion/RubricaForm.jsx'
+import RubricaForm, {
+  contarRespondidos,
+  irAlPrimerPendiente
+} from '../../components/evaluacion/RubricaForm.jsx'
+import BarraRubrica from '../../components/evaluacion/BarraRubrica.jsx'
 import {
-  Eyebrow,
-  Panel,
   Aviso,
   Button,
   Spinner,
   LoadingSkeleton
 } from '../../components/ui/index.jsx'
-import SendIcon from '@mui/icons-material/Send'
+import SaveIcon from '@mui/icons-material/Save'
 import EditIcon from '@mui/icons-material/Edit'
 import { useRealtimeRefresh } from '../../lib/realtime.js'
 
@@ -37,6 +39,7 @@ export default function Autoevaluar() {
   const [error, setError] = useState('')
   const [exito, setExito] = useState(false)
   const [editando, setEditando] = useState(false)
+  const [resaltarPendientes, setResaltarPendientes] = useState(false)
   const cargarVersionRef = useRef(0)
   // Contadores para que las recargas silenciosas no pisen lo que el
   // estudiante marcó sin guardar ni lo que acaba de guardar.
@@ -154,9 +157,9 @@ export default function Autoevaluar() {
 
   async function handleEnviar() {
     if (evaluaciones.some(e => !e.completo)) {
-      const mensaje = 'Falta seleccionar una opción en algún criterio.'
-      setError(mensaje)
-      notificar.aviso(mensaje)
+      setResaltarPendientes(true)
+      notificar.aviso('Falta elegir un nivel en los criterios marcados.')
+      irAlPrimerPendiente()
       return
     }
     const hemisemestreId = hemisemestreActivo.id
@@ -175,6 +178,7 @@ export default function Autoevaluar() {
       if (edicionRef.current === edicionEnviada) {
         setExito(true)
         setEditando(false)
+        setResaltarPendientes(false)
       }
       setSeleccionesGuardadas(
         Object.fromEntries(
@@ -192,7 +196,16 @@ export default function Autoevaluar() {
     }
   }
 
-  const completo = evaluaciones.every(e => e.completo)
+  const conteo = rubricas.reduce(
+    (acc, rubrica) => {
+      const c = contarRespondidos(rubrica, selecciones[rubrica.id])
+      return {
+        respondidos: acc.respondidos + c.respondidos,
+        total: acc.total + c.total
+      }
+    },
+    { respondidos: 0, total: 0 }
+  )
 
   function cancelarEdicion() {
     setSelecciones(seleccionesGuardadas)
@@ -200,6 +213,7 @@ export default function Autoevaluar() {
     setEditando(false)
     setExito(true)
     setError('')
+    setResaltarPendientes(false)
   }
 
   if (cargando)
@@ -207,57 +221,75 @@ export default function Autoevaluar() {
   if (!contexto)
     return <Aviso>No tienes un paralelo activo para autoevaluarte.</Aviso>
 
+  const soloLectura = !habilitada || (exito && !editando)
+
   return (
-    <div className={habilitada ? 'pb-0' : ''}>
+    <div>
       <div className="mb-7">
-        <Eyebrow>{hemisemestreActivo?.nombre}</Eyebrow>
         <h1>Mi autoevaluación</h1>
-        <p className="text-sm text-ink-soft mt-1">
-          Completa la rúbrica correspondiente a tu rol. Esta autoevaluación es
-          evidencia de aprendizaje y no modifica tu nota final.
+        {hemisemestreActivo?.nombre && (
+          <p className="text-sm text-ink-soft mt-1">
+            {hemisemestreActivo.nombre}
+          </p>
+        )}
+        <p className="text-sm text-ink-mid leading-relaxed mt-3 max-w-[64ch]">
+          Califícate con las mismas rúbricas que usan el docente y tus
+          compañeros. Tu autoevaluación sirve como evidencia de aprendizaje y
+          no cambia tu nota.
         </p>
       </div>
 
       {!habilitada && (
         <Aviso variant="amber">
-          La autoevaluación no está habilitada.
+          El docente todavía no habilita la autoevaluación. Podrás completarla
+          cuando lo haga.
         </Aviso>
       )}
       {error && <Aviso variant="red">{error}</Aviso>}
-      {exito && (
-        <Aviso variant="green">
-          Tu autoevaluación fue guardada correctamente.
-        </Aviso>
-      )}
 
-      {exito && (
-        <Panel className="mb-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-ink-soft">
-              Tu autoevaluación está guardada.
-            </p>
+      {exito && !editando && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-[3px] border-nota-pares dark:border-teal-400 pl-4 py-1">
+          <p className="text-sm text-ink">
+            Guardaste tu autoevaluación.
             {habilitada && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setEditando(true)}
-              >
-                <EditIcon className="w-4 h-4" /> Editar
-              </Button>
+              <span className="text-ink-soft">
+                {' '}
+                Puedes editarla mientras siga habilitada.
+              </span>
             )}
-          </div>
-        </Panel>
+          </p>
+          {habilitada && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setEditando(true)}
+            >
+              <EditIcon className="w-4 h-4" /> Editar
+            </Button>
+          )}
+        </div>
       )}
 
       {rubricas.map(rubrica => (
-        <div
+        <section
           key={rubrica.id}
-          className="bg-white border-black/[0.11] rounded-DEFAULT shadow-card p-5 md:p-6 mb-4"
+          aria-labelledby={`rubrica-${rubrica.id}`}
+          className="bg-white dark:bg-slate-800 border border-blue-900/[0.09] dark:border-white/10 rounded-DEFAULT shadow-card px-5 py-6 md:px-7 mb-5"
         >
+          <header className="mb-6">
+            <h2 id={`rubrica-${rubrica.id}`} className="text-lg">
+              {rubrica.tipo?.startsWith('COEVAL')
+                ? 'Lo que califican tus compañeros'
+                : 'Lo que califica el docente'}
+            </h2>
+            <p className="text-xs text-ink-soft mt-0.5">{rubrica.nombre}</p>
+          </header>
           <RubricaForm
             rubrica={rubrica}
             seleccionadas={selecciones[rubrica.id] ?? new Map()}
-            soloLectura={!habilitada || (exito && !editando)}
+            soloLectura={soloLectura}
+            resaltarPendientes={resaltarPendientes}
+            prefijo={`${rubrica.id}_`}
             onCambio={(criterioId, opcionId) => {
               const actual = new Map(selecciones[rubrica.id] ?? [])
               actual.set(criterioId, opcionId)
@@ -267,19 +299,15 @@ export default function Autoevaluar() {
               setEditando(true)
             }}
           />
-        </div>
+        </section>
       ))}
 
       {habilitada && (!exito || editando) && (
-        <div className="sticky bottom-0 bg-sidebar rounded-sm px-5 py-3.5 flex justify-between items-center gap-4 shadow-md">
-          {!exito && (
-            <span className="text-white/45 text-xs ml-1">
-              {!completo ? 'Faltan criterios' : ''}
-            </span>
-          )}
-          {editando && exito && (
+        <BarraRubrica respondidos={conteo.respondidos} total={conteo.total}>
+          {editando && seleccionesGuardadasCompletas(seleccionesGuardadas, rubricas) && (
             <Button
-              variant="outline"
+              variant="ghost"
+              className="text-white/80 hover:text-white hover:bg-white/10"
               onClick={cancelarEdicion}
               disabled={guardando}
             >
@@ -293,12 +321,20 @@ export default function Autoevaluar() {
               </>
             ) : (
               <>
-                <SendIcon className="w-4 h-4" /> Guardar autoevaluación
+                <SaveIcon className="w-4 h-4" /> Guardar autoevaluación
               </>
             )}
           </Button>
-        </div>
+        </BarraRubrica>
       )}
     </div>
+  )
+}
+
+// Hay una autoevaluación guardada completa a la que se puede volver.
+function seleccionesGuardadasCompletas(guardadas, rubricas) {
+  return (
+    rubricas.length > 0 &&
+    rubricas.every(rubrica => (guardadas[rubrica.id]?.size ?? 0) > 0)
   )
 }
